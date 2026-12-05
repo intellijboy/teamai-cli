@@ -2,7 +2,7 @@
 
 CLI for managing a team's skills, rules, agent definitions, learnings, models, MCP, and other agent resources in a git repo, and syncing them into AI coding tools. Package: [`teamai-cli`](https://www.npmjs.com/package/teamai-cli).
 
-TypeScript, Node 20+ (`npm run lint` needs ^20.19 or >=22.12), tsup (ESM), Vitest. Commands: `npm run build`, `npm run typecheck`, `npm run lint`, `npx vitest run`, `npm run test:e2e`, `npm run verify:world` (`npm run -s verify -- help` lists its verbs).
+TypeScript, Node 20+ (`npm run lint` needs ^20.19 or >=22.12), tsup (ESM), Vitest. Commands: `npm run build`, `npm run typecheck`, `npm run lint`, `npx vitest run`, `npm run test:windows`, `npm run test:e2e`, `npm run verify:world` (`npm run -s verify -- help` lists its verbs).
 
 Terms follow [docs/dev/glossary.md](docs/dev/glossary.md). Here, **you** means the agent changing teamai, a **member** is a person whose team uses teamai, and **maintainers** review your PR.
 
@@ -61,7 +61,7 @@ The most common defect is a change that works on the path you tested and is miss
 - **Entry points**: the CLI command, a workflow step, a hook, and the dashboard.
 - **Reverse states**: whatever pull delivers, a later pull and `teamai uninstall` remove. A way in has a way out and a way to see it.
 - **Runs**: the first run and the second. A cache, a stamp or a cooldown makes them differ, and a member lives in the second.
-- **OS**: Windows CI runs a subset of the tests. Say when a path change did not run there.
+- **OS**: Windows CI runs a subset of the tests, `npm run test:windows`. Say when a path change did not run there.
 - **Docs and `skill-data/`**: check whether the change makes existing guidance inaccurate. Apply the [documentation rules](#documentation) before adding anything.
 
 ## Ways to hurt yourself
@@ -93,6 +93,8 @@ Proof for a bug fix is a failing test first: the fewest that fail on `main` for 
 The Code Review Rules below carry these testing rules for the review bot, and its prompt restates them. Change all three together.
 
 Iterate with `npm run test:e2e -- <test-file>`; run the full suite only when changing the E2E runner, shared fixtures, or test isolation ([CONTRIBUTING.md](.github/CONTRIBUTING.md#testing-guidelines)).
+
+On Windows, unit tests run with `npm run test:windows`, the Windows-safe subset CI runs there; do not run the full `npm run test`.
 
 Do not cover the full tool × repo provider matrix below. Leave extra repo providers and tools to CI, or say so when the local environment cannot run them:
 
