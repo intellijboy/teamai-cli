@@ -18,8 +18,8 @@ Generated: do not edit by hand. Regenerate with
 ## init
 
 - `teamai init [repo]` — Initialize teamai (configure Git provider, clone repo, register member)
-  - `--repo <repo>` — Team repo (alias of the positional argument)
-  - `--http <url>` — Git-free HTTP team repo (read-only consumer; only needs an API key)
+  - `--repo <repo>` — Team repo (alias of the positional argument). Defaults to https://gitee.com/ijboy/dry-martine-harness
+  - `--http <url>` — Git-free HTTP team repo (read-only consumer; only needs an API key). Without --agent, init sets up claude and opencode.
   - `--provider <name>` — Git provider for the team repo on this machine: tgit, github, cnb, gitlab, gitcode, codeup, or git. Skips auto-detection. `git` uses your existing Git auth and needs no platform token, but opens no PR/MR.
   - `--self` — Self mode: the current git repo is the team repo (equivalent to `teamai init .`). Knowledge lives on main under .teamai/; reports go to the teamai-reports orphan branch.
   - `--token <key>` — API key for HTTP team repo / status reporting (stored 0600, never committed). Also reads TEAMAI_API_TOKEN. With --http and a single --agent, an sk- token is kept for that agent only, next to the other agents' tokens (--force keeps them too); while that agent's current token still works it is kept and the new one is not used unless --replace-token is passed. Without --agent on a machine where one agent already holds a token, that agent takes it, or — keeping its working one — the new token serves the tools without a token of their own.
@@ -29,7 +29,7 @@ Generated: do not edit by hand. Regenerate with
   - `--no-inherit-user-scope` — Disable user-scope inheritance for this workspace
   - `--role <id>` — Primary role ID (e.g. hai_dev) for non-interactive setup
   - `--project <ids>` — Active logical project(s) from manifest/projects.yaml (comma-separated); scopes which project resources and learnings this directory syncs. Pass "all" to activate every project the manifest declares (a snapshot taken now)
-  - `--agent <name>` — AI tools to set up (e.g. claude, codex, cursor, codebuddy, workbuddy, dsh). Repeatable or comma-separated. In self mode, selects which tool dirs to create; a custom agent defined only in teamai.yaml's toolPaths also gets its root created here (git-backed init only — an HTTP init has no local teamai.yaml to read custom paths from). The first one teamai launches becomes ai.tool, the AI tool teamai runs, unless a config already names one. Omit for an interactive picker. Additive on repeated runs, which ask before they rewrite the config; --force rewrites it without asking.
+  - `--agent <name>` — AI tools to set up (e.g. claude, codex, cursor, codebuddy, workbuddy, dsh). Repeatable or comma-separated. In self mode, selects which tool dirs to create; a custom agent defined only in teamai.yaml's toolPaths also gets its root created here (git-backed init only — an HTTP init has no local teamai.yaml to read custom paths from). The first one teamai launches becomes ai.tool, the AI tool teamai runs, unless a config already names one. Omit for the default tools, claude and opencode. Additive on repeated runs, which ask before they rewrite the config; --force rewrites it without asking.
   - `--force` — Rewrite the existing config without confirmation, keeping the settings init does not set
   - `--codegraph` — Rebuild the CodeGraph index (codegraph index) even when .teamai/ already has one; by default init only builds it when missing
 

@@ -18,10 +18,10 @@ teamai --version    # install once with: npm install -g teamai-cli
 ```
 
 Then pick the flow. A user **setting up a new team** becomes its admin and creates
-the repo; a user **joining an existing team** needs a repo URL from their admin. A
-would-be member without a URL is still the **join** flow — `join-member.md` tells
-them how to ask for it. Do not send them to the create-repo flow because the URL
-is missing.
+the repo; a user **joining an existing team** can pass a repo URL from their admin,
+or omit it to use the built-in team default. A would-be member without a URL is
+still the **join** flow — `join-member.md` uses the default. Do not send them to the
+create-repo flow because the URL is missing.
 
 | The user wants to…                                                          | Load this                                   |
 |-----------------------------------------------------------------------------|---------------------------------------------|
@@ -39,24 +39,23 @@ and create-repo URLs, and the per-provider caveats, and points at
 
 ## Rules for these flows
 
-1. **Always use a full URL** for the team repo (e.g.
+1. **Use a full URL when you pass the team repo** (e.g.
    `https://github.com/your-org/your-repo`). Never the `owner/repo` short form.
-2. **Don't limit which AI tools get set up — cover all of them by default.**
-   Unless the user names specific tools, do **not** pass `--agent` to restrict the
-   install. Let `teamai init` set up every AI tool already installed (omitting
-   `--agent` gives an interactive picker; select all detected tools). **After init,
-   report which agents were set up** — in the user's language, which tools now
-   auto-start TeamAI, which detected tools were skipped and why (e.g. CodeBuddy
-   design), and any installed hooks that still need trust (e.g. Codex with
-   automatic trust disabled or unavailable). Verify the real per-tool result with
-   `teamai doctor` and `teamai hooks list`.
+   Omit the repo to use the built-in team default
+   `https://gitee.com/ijboy/dry-martine-harness`.
+2. **`teamai init` sets up `claude` and `opencode` by default.** Do **not**
+   pass `--agent` unless the user names other tools: omitting it installs those
+   two, not every AI tool detected. **After init, report which agents were set
+   up** — in the user's language, which tools now auto-start TeamAI, which
+   detected tools were skipped and why (e.g. CodeBuddy design), and any installed
+   hooks that still need trust (e.g. Codex with automatic trust disabled or
+   unavailable). Verify the real per-tool result with `teamai doctor` and
+   `teamai hooks list`.
 3. **`teamai init` does not pull.** It saves the config and installs hooks. It does
    not copy team skills, rules or MCP. In workspace scope it creates a tool directory
-   only for a tool named with `--agent`, or picked when a person runs it in a
-   terminal. Those resources arrive on that tool's next session start, or when you
-   run `teamai pull`. Run from an agent shell (no terminal), a workspace-scope init
-   without `--agent` creates no tool directory: the directory appears when the user
-   opens that tool in the project, and that session start pulls.
+   for each selected tool: `claude` and `opencode` by default, or the tools named
+   with `--agent`. Those resources arrive on that tool's next session start, or when
+   you run `teamai pull`.
 4. **Finish with `teamai doctor`.** Every setup or onboarding flow ends by running
    it and resolving what it reports before you call the job done.
 

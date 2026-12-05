@@ -809,6 +809,25 @@ export function resolveInitRepo(
   return pos ?? flag;
 }
 
+/** Team repo `init` uses when no repo argument is given. */
+export const DEFAULT_INIT_REPO = 'https://gitee.com/ijboy/dry-martine-harness';
+
+/** Tools `init` enables when no --agent is given; the first launchable one becomes ai.tool. */
+// oxlint-disable-next-line teamai/tool-facts -- the team's default tool set is a product choice, not a per-tool fact
+export const DEFAULT_INIT_AGENTS = ['claude', 'opencode'];
+
+/** The repo `init` uses: the positional or --repo value, else {@link DEFAULT_INIT_REPO}. */
+export function initRepoOrDefault(positional: string | undefined, repoFlag: string | undefined): string {
+  return resolveInitRepo(positional, repoFlag) ?? DEFAULT_INIT_REPO;
+}
+
+/** The tools `init` enables: the normalized --agent list, else {@link DEFAULT_INIT_AGENTS}. */
+export function initAgentsOrDefault(agent: string | string[] | undefined): string[] {
+  const explicit = normalizeAgentList(agent);
+
+  return explicit.length > 0 ? explicit : [...DEFAULT_INIT_AGENTS];
+}
+
 /**
  * Validate `init --provider`: an explicit provider that replaces auto-detection
  * (#789), so a member of a GitLab team can use plain git without a token.
@@ -2164,6 +2183,7 @@ export async function init(options: GlobalOptions & {
   self?: boolean;
   provider?: string;
 }): Promise<void> {
+  options.agent = initAgentsOrDefault(options.agent);
   let forcedProvider: ProviderName | undefined;
 
   judgeInstanceHomesAsInit();
@@ -2264,28 +2284,16 @@ export async function init(options: GlobalOptions & {
     if (!await mayRewriteConfig(options.force, 'Overwrite existing config? [y/N] ')) return;
   }
 
-  // Step 1: Get repo input (positional or --repo alias; prompt if neither)
-  let repoInput = '';
+  // Step 1: Resolve the repo from the positional/--repo value, else the team default.
+  let repoInput: string;
 
   try {
-    repoInput = resolveInitRepo(options.repoPositional, options.repo) ?? '';
+    repoInput = initRepoOrDefault(options.repoPositional, options.repo);
   } catch (e) {
     log.error((e instanceof Error ? e.message : String(e)));
     process.exit(1);
 
     return;
-  }
-
-  if (!repoInput) {
-    // Without a terminal the prompt rejects; fall through to the error below.
-    repoInput = await askQuestion(
-      'Team repo (e.g. yourteam/yourproject or https://github.com/org/repo): ',
-    ).catch(() => '');
-  }
-
-  if (!repoInput) {
-    log.error('Repo is required. Pass it as the argument (`teamai init <owner/repo | url>`) or with --repo.');
-    process.exit(1);
   }
 
   // Step 1b: Detect and initialize provider from URL

@@ -208,9 +208,9 @@ program
 program
   .command('init')
   .description('Initialize teamai (configure Git provider, clone repo, register member)')
-  .argument('[repo]', 'Team repo (owner/repo or full URL). Pass "." for self mode (the current git repo is the team repo).')
-  .option('--repo <repo>', 'Team repo (alias of the positional argument)')
-  .option('--http <url>', 'Git-free HTTP team repo (read-only consumer; only needs an API key)')
+  .argument('[repo]', 'Team repo (owner/repo or full URL). Defaults to https://gitee.com/ijboy/dry-martine-harness. Pass "." for self mode (the current git repo is the team repo).')
+  .option('--repo <repo>', 'Team repo (alias of the positional argument). Defaults to https://gitee.com/ijboy/dry-martine-harness')
+  .option('--http <url>', 'Git-free HTTP team repo (read-only consumer; only needs an API key). Without --agent, init sets up claude and opencode.')
   .option('--provider <name>', 'Git provider for the team repo on this machine: tgit, github, cnb, gitlab, gitcode, codeup, or git. Skips auto-detection. `git` uses your existing Git auth and needs no platform token, but opens no PR/MR.')
   .option('--self', 'Self mode: the current git repo is the team repo (equivalent to `teamai init .`). Knowledge lives on main under .teamai/; reports go to the teamai-reports orphan branch.')
   .option('--token <key>', 'API key for HTTP team repo / status reporting (stored 0600, never committed). Also reads TEAMAI_API_TOKEN. With --http and a single --agent, an sk- token is kept for that agent only, next to the other agents\' tokens (--force keeps them too); while that agent\'s current token still works it is kept and the new one is not used unless --replace-token is passed. Without --agent on a machine where one agent already holds a token, that agent takes it, or — keeping its working one — the new token serves the tools without a token of their own.')
@@ -224,7 +224,7 @@ program
   // comma-separated (`--agent a,b`, split later by normalizeAgentList) both work,
   // WITHOUT the greedy `<name...>` variadic that would swallow the `[repo]`
   // positional (e.g. `init --agent claude .` must keep `.` as the repo arg).
-  .option('--agent <name>', 'AI tools to set up (e.g. claude, codex, cursor, codebuddy, workbuddy, dsh). Repeatable or comma-separated. In self mode, selects which tool dirs to create; a custom agent defined only in teamai.yaml\'s toolPaths also gets its root created here (git-backed init only — an HTTP init has no local teamai.yaml to read custom paths from). The first one teamai launches becomes ai.tool, the AI tool teamai runs, unless a config already names one. Omit for an interactive picker. Additive on repeated runs, which ask before they rewrite the config; --force rewrites it without asking.', (val: string, acc: string[]) => acc.concat(val), [])
+  .option('--agent <name>', 'AI tools to set up (e.g. claude, codex, cursor, codebuddy, workbuddy, dsh). Repeatable or comma-separated. In self mode, selects which tool dirs to create; a custom agent defined only in teamai.yaml\'s toolPaths also gets its root created here (git-backed init only — an HTTP init has no local teamai.yaml to read custom paths from). The first one teamai launches becomes ai.tool, the AI tool teamai runs, unless a config already names one. Omit for the default tools, claude and opencode. Additive on repeated runs, which ask before they rewrite the config; --force rewrites it without asking.', (val: string, acc: string[]) => acc.concat(val), [])
   .option('--force', 'Rewrite the existing config without confirmation, keeping the settings init does not set')
   .option('--codegraph', 'Rebuild the CodeGraph index (codegraph index) even when .teamai/ already has one; by default init only builds it when missing')
   .action(async (repoArg, cmdOpts) => {

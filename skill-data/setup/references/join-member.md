@@ -1,25 +1,20 @@
 # Scenario: Member — join an existing team
 
-Goal: the user joins a team that already has a TeamAI repo. You need the team
-repo's **full URL** (the admin shares it). Do NOT create a new repo.
+Goal: the user joins a team that already has a TeamAI repo. The admin shares its
+full URL. Do NOT create a new repo.
 
 Run the commands yourself. Only stop to ask when a step says "ASK".
 
-## Step 0 — Get the repo URL (REQUIRED — stop if missing)
+## Step 0 — Get the repo URL
 
-A member joins an **existing** repo. You need its full URL from the admin.
+A member joins an **existing** repo. The admin shares its full URL from the admin.
 
-If the user has not given a full URL, ask for it:
-*"Paste the full team repo URL your admin gave you (e.g.
-https://github.com/your-org/your-repo)."* Do not proceed with `owner/repo` short
-form.
-
-**If the user does not have the URL, STOP here.** Do not guess a URL, do not probe
-platforms, and — most importantly — **do not create a new repo.** Tell the user:
-*"Ask your team's TeamAI admin for the repository URL, then come back and paste it
-here."* A member without a repo URL cannot continue; creating one would fork the
-team into a second, empty repo. (Setting up a brand-new team repo is the admin
-flow — see `{SKILL_DIR}/references/setup-admin.md` — not this one.)
+If the user has not given a full URL, omit the repo: `init` uses the built-in
+team default `https://gitee.com/ijboy/dry-martine-harness`. Do not guess another
+URL, do not probe platforms, and — most importantly — **do not create a new
+repo.** A different team's repo URL must come from that team's admin. (Setting
+up a brand-new team repo is the admin flow — see
+`{SKILL_DIR}/references/setup-admin.md` — not this one.)
 
 ## Step 1 — Install and verify
 
@@ -87,6 +82,9 @@ without it, init keeps `projects: []` and prints a `teamai projects set <id>`
 follow-up instead of waiting for a choice.
 
 ```bash
+# this project only, using the built-in team default repo and tools
+teamai init
+
 # this project only (run from inside the project)
 teamai init https://<platform>/<org>/<repo>
 
@@ -94,11 +92,10 @@ teamai init https://<platform>/<org>/<repo>
 teamai init https://<platform>/<org>/<repo> --scope user
 ```
 
-**Set up all their AI tools by default (global rule 9).** Don't add `--agent` to
-restrict the install unless the user said to. Omitting it gives a picker — select
-**every AI tool already installed**. Afterwards, **tell the user (in their
-language) which agents will auto-sync TeamAI**, including any required hook-trust step,
-and note any detected tool that was skipped and why.
+**`teamai init` sets up `claude` and `opencode` by default (global rule 9).**
+Don't add `--agent` unless the user names other tools. Afterwards, **tell the
+user (in their language) which agents will auto-sync TeamAI**, including any
+required hook-trust step, and note any detected tool that was skipped and why.
 
 **Read-only / restricted environments (no Git access):** some sandboxed hosts
 cannot use Git. If the admin provides an HTTP endpoint + API key instead, use:

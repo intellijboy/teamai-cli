@@ -210,14 +210,13 @@ would need a browser login fails at once and names the credential to prepare —
 a token for GitHub / CNB / GitLab / GitCode, and for TGit a prior `gf auth
 login` run in an interactive shell (see Step 3).
 
-**Which AI tools to set up — all of them by default (global rule 9).** Do not add
-`--agent` to restrict the install unless the user explicitly said to (e.g. "only
-Claude Code"). Omitting `--agent` gives an interactive picker — select **every AI
-tool already installed** on the machine. Then **report back which agents were set
-up**, in the user's language: name the tools that will now auto-start TeamAI, and
-any detected tool that was skipped and why (e.g. CodeBuddy/WorkBuddy by design),
-and any installed hooks that still need trust (e.g. Codex with automatic trust
-disabled or unavailable). See the troubleshooting reference, `"$(teamai skill path core)/references/troubleshooting.md"`.
+**Which AI tools to set up — `claude` and `opencode` by default (global rule 9).**
+Do not add `--agent` unless the user explicitly named other tools (e.g. "only
+Claude Code"). Then **report back which agents were set up**, in the user's
+language: name the tools that will now auto-start TeamAI, and any detected tool
+that was skipped and why (e.g. CodeBuddy/WorkBuddy by design), and any installed
+hooks that still need trust (e.g. Codex with automatic trust disabled or
+unavailable). See the troubleshooting reference, `"$(teamai skill path core)/references/troubleshooting.md"`.
 
 ## Step 6 — Verify with doctor
 

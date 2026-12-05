@@ -10,6 +10,8 @@ cd /path/to/my-workspace
 teamai init https://github.com/your-org/your-repo
 ```
 
+If you omit the repo and `--agent`, init uses the built-in team defaults: `https://gitee.com/ijboy/dry-martine-harness`, and sets up `claude` and `opencode`. Pass a repo or `--agent` to override either.
+
 This machine:
 
 ```bash

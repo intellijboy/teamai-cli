@@ -10,6 +10,8 @@ cd /path/to/my-workspace
 teamai init https://github.com/your-org/your-repo
 ```
 
+省略仓库和 `--agent` 时，init 使用内置团队默认值：仓库 `https://gitee.com/ijboy/dry-martine-harness`，工具 `claude` 与 `opencode`。显式传入仓库或 `--agent` 即可覆盖对应默认值。
+
 整台机器：
 
 ```bash
