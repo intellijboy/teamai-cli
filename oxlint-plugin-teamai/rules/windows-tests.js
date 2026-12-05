@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
 import { lintedPath, stringLiteralValue } from '../utils.js';
 
-const listFile = fileURLToPath(new URL('../../src/__tests__/helpers/windows-tests.ts', import.meta.url));
+const listFile = fileURLToPath(new URL('../../vitest.windows.config.ts', import.meta.url));
 
 const list = parse(fs.readFileSync(listFile, 'utf8'), { sourceType: 'module', plugins: ['typescript'] }).program.body
   .filter((statement) => statement.type === 'ExportNamedDeclaration')

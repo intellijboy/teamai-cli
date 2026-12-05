@@ -21,7 +21,6 @@ export const NOT_YET_MOVED = new Map(Object.entries({
   // Upstream's own listings, in files this repository shares with upstream, left as upstream has them so a sync merges
   // cleanly.
   'scripts/doc-checks/workflow-docs-examples.ts': 1,
-  'src/__tests__/helpers/teardown-writers.ts': 1,
 }));
 
 scopedFiles([...NOT_YET_MOVED.keys()]);

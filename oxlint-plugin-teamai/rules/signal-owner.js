@@ -19,7 +19,6 @@ export const RUN_AS_IS = scopedFiles(['packages/runtime-sandbox/src/testing/fake
  * program teamai runs keeps the owner's check inline: no signal to a pid below 2.
  */
 export const SCRIPT_TEXT = scopedFiles([
-  'src/__tests__/helpers/benchmark-fixture.ts',
   'src/workflow/fleet/fence.ts',
 ]);
 
