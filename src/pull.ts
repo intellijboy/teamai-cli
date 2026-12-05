@@ -33,7 +33,7 @@ import {
   deliveredDocFiles, describeLinkedDocsRoot, isLinkedDocsRoot, isTeamDocsDirectory, keepDocsSearchWhitelist, listStaleDocDirectories, membersDocs,
   resolveDesiredDocs, resolveDocsDestination,
 } from './resources/docs.js';
-import { isToolInstalledForConfig, ResourceHandler } from './resources/base.js';
+import { isSafeTombstoneName, isToolInstalledForConfig, ResourceHandler } from './resources/base.js';
 import { codexSkillsSplit, mayDeleteSkillCopy, readsCodexSharedSkills, skillOrigin } from './resources/skills.js';
 import { TeamSkillSource } from './resources/team-skill-source.js';
 import { installOf, locate, locatingOnce, ownOf, SHARED_AGENT_SKILLS_PATH, toolPathUnder, writable, writesOf, type Install } from './locate.js';
@@ -168,9 +168,9 @@ async function teamFetchedWithinTtl(localConfig: LocalConfig, ttl = SOURCE_PULL_
  * tree on disk: the caller must then NOT take that same fast path *this* run,
  * because the parent rev alone cannot see the change (issue #525).
  *
- * `options.dryRun` marks a preview. The refresh still reads the tree, but the
- * self-mode `.gitignore` self-heal is skipped: it rewrites a tracked file in the
- * member's checkout, and a preview writes nothing (#866).
+ * `options.dryRun` marks a preview. The refresh reads the current on-disk tree
+ * without mutating it (no self-mode `.gitignore` self-heal, git pull/fetch,
+ * submodule update, or fetch stamp write), matching the unlocked preview path (#866).
  */
 async function refreshTeamRepo(
   localConfig: LocalConfig,
@@ -285,6 +285,10 @@ async function refreshTeamRepo(
     // Can't resolve a rev → skip the incremental fast-path and do a full sync.
     log.debug('Rev check failed, proceeding with full sync');
     version = null;
+  }
+
+  if (options.dryRun) {
+    return { label: transition.label, version, submodulesFailed: false, submodulesChanged: false };
   }
 
   // Skills distributed as git submodules are not populated by clone/fetch.
@@ -733,6 +737,12 @@ function tombstoneExtensions(type: ResourceType, tool: string): readonly string[
   return [''];
 }
 
+function isStrictDescendant(root: string, candidate: string): boolean {
+  const rel = path.relative(root, candidate);
+
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
 /**
  * Delete the local copies of every resource the team has tombstoned.
  *
@@ -829,6 +839,8 @@ async function cleanupTombstonedResources(
       for (const stem of flatStems) {
         const localPath = path.join(typeDir, `${stem}${ruleFileExtensionForTool(tool)}`);
 
+        if (!isStrictDescendant(typeDir, localPath)) continue;
+
         if (ledger.previous?.[localPath] === undefined || !await pathExists(localPath)) continue;
 
         if (await judgeRemoval(ledger.previous, localPath) !== 'remove') {
@@ -843,8 +855,15 @@ async function cleanupTombstonedResources(
       }
 
       for (const name of tombstones) {
+        if (!isSafeTombstoneName(name, type)) continue;
+
         for (const extension of tombstoneExtensions(type, tool)) {
-          const localPath = path.join(typeDir, `${name}${extension}`);
+          // Commands land flat in the tool's directory, so a namespaced tombstone
+          // (`fe/deploy`) names the local copy by its stem (`deploy`).
+          const localName = type === 'commands' ? path.posix.basename(name) : name;
+          const localPath = path.join(typeDir, `${localName}${extension}`);
+
+          if (!isStrictDescendant(typeDir, localPath)) continue;
 
           if (!await pathExists(localPath)) continue;
 
