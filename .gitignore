@@ -22,6 +22,7 @@ __pycache__/
 .worktree/
 .worktrees/
 .codebuddy/
+.opencode/
 .teamai/
 # TeamAI-managed Copilot sync artifacts
 .github/hooks/teamai.json
