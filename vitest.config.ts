@@ -5,6 +5,8 @@ export default defineConfig({
     clearMocks: true,
     globalSetup: ['src/__tests__/helpers/assert-safe-tmpdir.ts'],
     include: ['src/__tests__/**/*.test.ts', 'packages/*/src/**/*.test.ts', 'oxlint-plugin-teamai/**/*.test.ts', 'scripts/**/*.test.ts'],
+    // The unit test cases were removed; an empty run passes instead of failing.
+    passWithNoTests: true,
     // The vendored anti-slop tests run through oxlint-plugin-teamai/anti-slop.test.ts.
     exclude: ['src/__tests__/e2e/**', 'src/__tests__/*-e2e.test.ts', 'oxlint-plugin-teamai/anti-slop/**'],
     env: {

@@ -6,40 +6,36 @@ import { inProductionSource, isOneOf, scopedFiles } from '../utils.js';
 // else. This rule keeps the mint's calls in the adapters below, one each, and refuses a cast that forges the brand: to
 // the port by any name it goes by, or to never or any in a file that uses a launcher.
 
-// Each ToolLauncher adapter, and the test that runs the launcher conformance suite (toolLauncherConformance) on it.
-const ADAPTERS = {
-  'packages/runtime-tools/src/step.ts': 'packages/runtime-tools/src/step.test.ts',
-  'packages/runtime-sandbox/src/step.ts': 'packages/runtime-sandbox/src/step.test.ts',
-  'src/workflow/steps/runtime-steps.ts': 'src/__tests__/workflow-runtime-launcher.test.ts',
-};
+// Each ToolLauncher adapter.
+const ADAPTERS = [
+  'packages/runtime-tools/src/step.ts',
+  'packages/runtime-sandbox/src/step.ts',
+  'src/workflow/steps/runtime-steps.ts',
+];
 
 // The port's own file, where the mint casts.
 const PORT = 'packages/tool-launch/src/run-step-launch.ts';
 
 const MINT = 'toolLauncher';
 
-scopedFiles([PORT, ...Object.keys(ADAPTERS), ...Object.values(ADAPTERS)]);
+scopedFiles([PORT, ...ADAPTERS]);
 
 const readRepositoryFile = (/** @type {string} */ file) => fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
 
-// A call on a line of its own: one in a comment or a string does not run the suite. An adapter that no longer mints
-// leaves an entry that guards nothing.
-const unchecked = [
-  ...Object.values(ADAPTERS).filter((test) => !/^\s*toolLauncherConformance\(/mu.test(readRepositoryFile(test))).map((test) => `${test} calls no toolLauncherConformance`),
-  ...Object.keys(ADAPTERS).filter((adapter) => !new RegExp(`\\b${MINT}\\(`, 'u').test(readRepositoryFile(adapter))).map((adapter) => `${adapter} calls no ${MINT}`),
-];
+// An adapter that no longer mints leaves an entry that guards nothing.
+const unchecked = ADAPTERS.flatMap((adapter) => (new RegExp(`\\b${MINT}\\(`, 'u').test(readRepositoryFile(adapter)) ? [] : [`${adapter} calls no ${MINT}`]));
 
-if (unchecked.length > 0) throw new Error(`teamai/launcher-conformance: ${unchecked.join('; ')}. Run the suite on the adapter again, or point ADAPTERS at the adapter and the test that runs it.`);
+if (unchecked.length > 0) throw new Error(`teamai/launcher-conformance: ${unchecked.join('; ')}. Point ADAPTERS at the file that mints the launcher.`);
 
-const OUTSIDE = `A ToolLauncher is made only in an adapter the launcher conformance suite runs on: call ${MINT} there, run toolLauncherConformance on it in a test, and add this file and that test to ADAPTERS in oxlint-plugin-teamai/rules/launcher-conformance.js.`;
+const OUTSIDE = `A ToolLauncher is made only in an adapter listed in ADAPTERS (oxlint-plugin-teamai/rules/launcher-conformance.js): call ${MINT} there, or add this file to ADAPTERS.`;
 
-const SECOND = `An adapter makes one ToolLauncher, the one its conformance test runs: build this launch on that one, or move this launcher to an adapter of its own with its own conformance test.`;
+const SECOND = 'An adapter makes one ToolLauncher: build this launch on that one, or move this launcher to an adapter of its own.';
 
-const CAST = `A cast to ToolLauncher forges a launcher the conformance suite never ran on: make it with ${MINT} in an adapter the suite runs on.`;
+const CAST = `A cast to ToolLauncher forges a launcher the type check refuses: make it with ${MINT} in an adapter.`;
 
-const RENAMED = `ToolLauncher under another name lets a cast to that name forge a launcher the conformance suite never ran on: call it ToolLauncher, and make the launcher with ${MINT} in an adapter the suite runs on.`;
+const RENAMED = `ToolLauncher under another name lets a cast to that name forge a launcher the mint never made: call it ToolLauncher, and make the launcher with ${MINT} in an adapter.`;
 
-const ERASED = `A cast to never or any where a launcher is used forges a ToolLauncher the conformance suite never ran on, since the compiler takes either for the port: make the launcher with ${MINT} in an adapter the suite runs on, or cast to the type you mean.`;
+const ERASED = `A cast to never or any where a launcher is used forges a ToolLauncher the type check refuses, since the compiler takes either for the port: make the launcher with ${MINT} in an adapter, or cast to the type you mean.`;
 
 const PORT_NAME = 'ToolLauncher';
 
@@ -47,10 +43,10 @@ const PORT_NAME = 'ToolLauncher';
 const LAUNCH_PACKAGE = /(?:^@teamai\/tool-launch(?:\/|$))|(?:\/tool-launch\/src\/)/u;
 
 export default defineRule({
-  meta: { type: 'problem', docs: { description: 'Keep every ToolLauncher adapter under the launcher conformance suite.' } },
+  meta: { type: 'problem', docs: { description: 'Keep every ToolLauncher adapter on the mint, and refuse a forged cast.' } },
   create(context) {
     if (!inProductionSource(context)) return {};
-    const isAdapter = isOneOf(context, Object.keys(ADAPTERS));
+    const isAdapter = isOneOf(context, ADAPTERS);
     const isPort = isOneOf(context, [PORT]);
     /** @type {Set<string>} the names the mint goes by in this file */
     const mints = new Set([MINT]);

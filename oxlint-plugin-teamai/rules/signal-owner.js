@@ -19,11 +19,6 @@ export const RUN_AS_IS = scopedFiles(['packages/runtime-sandbox/src/testing/fake
  * program teamai runs keeps the owner's check inline: no signal to a pid below 2.
  */
 export const SCRIPT_TEXT = scopedFiles([
-  'oxlint-plugin-teamai/rules/signal-owner.test.ts',
-  'packages/runtime-sandbox/src/providers/containment.test.ts',
-  'src/__tests__/e2e/benchmark-checks.test.ts',
-  'src/__tests__/e2e/workflow-pass-scoring.test.ts',
-  'src/__tests__/env-exec.test.ts',
   'src/__tests__/helpers/benchmark-fixture.ts',
   'src/workflow/fleet/fence.ts',
 ]);

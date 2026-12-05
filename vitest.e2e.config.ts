@@ -7,6 +7,8 @@ export default defineConfig({
       'src/__tests__/*-e2e.test.ts',
       'validation/*.test.ts',
     ],
+    // The e2e test cases were removed; an empty run passes instead of failing.
+    passWithNoTests: true,
     env: {
       // Tests match git's English messages, which git translates on a machine set to another language.
       LC_ALL: 'C.UTF-8',

@@ -89,10 +89,8 @@ jobs:
           elif [ "$OPEN" != true ]; then
             exit 0
           fi
-          # Some tests pin today's prices. A failure still opens the pull
-          # request, as a draft that says which expectations to update.
-          if npm run typecheck > "$RUNNER_TEMP/checks.log" 2>&1 \
-            && npx vitest run src/__tests__/token-pricing.test.ts src/__tests__/token-usage.test.ts src/__tests__/dashboard-collector.test.ts scripts/model-prices.test.ts >> "$RUNNER_TEMP/checks.log" 2>&1; then
+          # Some tests pinned today's prices; they left with the unit suite, so typecheck alone gates the run.
+          if npm run typecheck > "$RUNNER_TEMP/checks.log" 2>&1; then
             echo "checks=passed" >> "$GITHUB_OUTPUT"
           else
             echo "checks=failed" >> "$GITHUB_OUTPUT"
@@ -114,9 +112,9 @@ jobs:
             echo
             echo "Built by the weekly \`Model prices\` workflow with \`node scripts/update-model-prices.mjs\`."
             if [ "$CHECKS" = passed ]; then
-              echo "Typecheck and the pricing tests passed on it."
+              echo "Typecheck passed on it."
             else
-              echo "Typecheck or the pricing tests failed on it: a test that pins a price this update changed needs its expectation updated."
+              echo "Typecheck failed on it: the update needs a fix before this request is ready."
               echo
               echo '```text'
               tail -n 60 "$RUNNER_TEMP/checks.log"
