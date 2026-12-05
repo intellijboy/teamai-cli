@@ -186,7 +186,7 @@ function opencodeFiles(m: Machine) {
   };
 }
 
-const plugin = (m: Machine): string => path.join(m.home, '.config', 'opencode', 'plugin', 'teamai-hooks.ts');
+const plugin = (m: Machine): string => path.join(m.home, '.config', 'opencode', 'plugins', 'teamai-hooks.ts');
 
 /** What teamai's installed plugin gives a V2 session in `directory`: its MCP servers and system prompt texts. */
 async function v2Session(m: Machine, directory: string): Promise<{ servers: Record<string, any>; prompt: string }> {

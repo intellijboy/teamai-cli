@@ -33,15 +33,15 @@ import { log } from '@teamai/shared/log';
 import * as builtinHooks from '../builtin-hooks.js';
 
 describe('resolveOpencodePluginDir', () => {
-  it('project scope → <base>/.opencode/plugin', () => {
-    expect(resolveOpencodePluginDir('/repo', 'project')).toBe(path.join('/repo', '.opencode', 'plugin'));
+  it('project scope → <base>/.opencode/plugins', () => {
+    expect(resolveOpencodePluginDir('/repo', 'project')).toBe(path.join('/repo', '.opencode', 'plugins'));
   });
   it('user scope → the plugin directory of OpenCode\'s config home, which XDG_CONFIG_HOME moves', () => {
     vi.stubEnv('XDG_CONFIG_HOME', '');
     vi.stubEnv('OPENCODE_CONFIG_DIR', '');
-    expect(resolveOpencodePluginDir('/elsewhere', 'user')).toBe(path.join(os.homedir(), '.config', 'opencode', 'plugin'));
+    expect(resolveOpencodePluginDir('/elsewhere', 'user')).toBe(path.join(os.homedir(), '.config', 'opencode', 'plugins'));
     vi.stubEnv('XDG_CONFIG_HOME', path.join(os.tmpdir(), 'xdg'));
-    expect(resolveOpencodePluginDir('/elsewhere', 'user')).toBe(path.join(os.tmpdir(), 'xdg', 'opencode', 'plugin'));
+    expect(resolveOpencodePluginDir('/elsewhere', 'user')).toBe(path.join(os.tmpdir(), 'xdg', 'opencode', 'plugins'));
     vi.unstubAllEnvs();
   });
 });
@@ -328,22 +328,32 @@ describe('injectOpencodeHooks / removeOpencodeHooks', () => {
   beforeEach(async () => { tmp = await fse.mkdtemp(path.join(os.tmpdir(), 'teamai-oc-hooks-')); vi.stubEnv('HOME', tmp); });
   afterEach(async () => { vi.unstubAllEnvs(); await fse.remove(tmp); });
 
-  it('project scope writes .opencode/plugin/teamai-hooks.ts', async () => {
+  it('project scope writes .opencode/plugins/teamai-hooks.ts', async () => {
     await injectOpencodeHooks(tmp, 'project');
-    const file = path.join(tmp, '.opencode', 'plugin', OPENCODE_HOOK_FILE);
+    const file = path.join(tmp, '.opencode', 'plugins', OPENCODE_HOOK_FILE);
     expect(await fse.pathExists(file)).toBe(true);
     expect(await fse.readFile(file, 'utf8')).toContain('[teamai] hooks plugin');
   });
 
-  it('user scope writes .config/opencode/plugin/teamai-hooks.ts', async () => {
+  it('user scope writes .config/opencode/plugins/teamai-hooks.ts', async () => {
+    vi.stubEnv('XDG_CONFIG_HOME', '');
+    vi.stubEnv('OPENCODE_CONFIG_DIR', '');
     await injectOpencodeHooks(tmp, 'user');
-    const file = path.join(tmp, '.config', 'opencode', 'plugin', OPENCODE_HOOK_FILE);
+    const file = path.join(tmp, '.config', 'opencode', 'plugins', OPENCODE_HOOK_FILE);
     expect(await fse.pathExists(file)).toBe(true);
+  });
+
+  it('sweeps the singular plugin directory an earlier release wrote into', async () => {
+    const legacy = path.join(tmp, '.opencode', 'plugin', OPENCODE_HOOK_FILE);
+    await fse.outputFile(legacy, '// an earlier release wrote this');
+    await injectOpencodeHooks(tmp, 'project');
+    expect(await fse.pathExists(legacy)).toBe(false);
+    expect(await fse.pathExists(path.join(tmp, '.opencode', 'plugins', OPENCODE_HOOK_FILE))).toBe(true);
   });
 
   it('is idempotent — re-inject produces identical bytes', async () => {
     await injectOpencodeHooks(tmp, 'project');
-    const file = path.join(tmp, '.opencode', 'plugin', OPENCODE_HOOK_FILE);
+    const file = path.join(tmp, '.opencode', 'plugins', OPENCODE_HOOK_FILE);
     const first = await fse.readFile(file, 'utf8');
     await injectOpencodeHooks(tmp, 'project');
     expect(await fse.readFile(file, 'utf8')).toBe(first);
@@ -351,7 +361,7 @@ describe('injectOpencodeHooks / removeOpencodeHooks', () => {
 
   it('keeps an installed plugin if this process cannot resolve the CLI entry', async () => {
     await injectOpencodeHooks(tmp, 'project');
-    const file = path.join(tmp, '.opencode', 'plugin', OPENCODE_HOOK_FILE);
+    const file = path.join(tmp, '.opencode', 'plugins', OPENCODE_HOOK_FILE);
     const before = await fse.readFile(file, 'utf8');
     const resolver = vi.spyOn(builtinHooks, 'resolveCliEntry').mockReturnValue(null);
     try {
@@ -372,13 +382,16 @@ describe('injectOpencodeHooks / removeOpencodeHooks', () => {
     expect(log.success).not.toHaveBeenCalled();
   });
 
-  it('remove deletes the plugin file; safe when absent', async () => {
+  it('remove deletes the plugin file, both directories; safe when absent', async () => {
     await removeOpencodeHooks(tmp, 'project'); // no-op, no throw
     await injectOpencodeHooks(tmp, 'project');
-    const file = path.join(tmp, '.opencode', 'plugin', OPENCODE_HOOK_FILE);
+    const file = path.join(tmp, '.opencode', 'plugins', OPENCODE_HOOK_FILE);
+    const legacy = path.join(tmp, '.opencode', 'plugin', OPENCODE_HOOK_FILE);
+    await fse.outputFile(legacy, '// an earlier release wrote this');
     expect(await fse.pathExists(file)).toBe(true);
     await removeOpencodeHooks(tmp, 'project');
     expect(await fse.pathExists(file)).toBe(false);
+    expect(await fse.pathExists(legacy)).toBe(false);
   });
 });
 
@@ -390,7 +403,7 @@ describe('removeOpencodeAgentHook', () => {
   it('removes the agent-hook plugin an earlier release installed, in the home and in the default home (#1221)', async () => {
     vi.stubEnv('OPENCODE_CONFIG_DIR', path.join(tmp, 'oc-moved'));
     const earlier = path.join(tmp, '.config', 'opencode', 'plugin', 'teamai-agent-dup.ts');
-    const moved = path.join(tmp, 'oc-moved', 'plugin', 'teamai-agent-dup.ts');
+    const moved = path.join(tmp, 'oc-moved', 'plugins', 'teamai-agent-dup.ts');
     await fse.outputFile(earlier, '// an earlier release wrote this');
     await fse.outputFile(moved, '// an earlier release wrote this');
 
@@ -431,8 +444,8 @@ describe('reconcileHooksToAllTools routes opencode to the plugin adapter', () =>
 
   const toolPaths = { opencode: { skills: '.opencode/skills' } } as Record<string, { settings?: string }>;
   const manifest = () => path.join(tmp, 'managed-hooks.json');
-  const userPlugin = () => path.join(home, '.config', 'opencode', 'plugin', OPENCODE_HOOK_FILE);
-  const projectPlugin = () => path.join(projectRoot, '.opencode', 'plugin', OPENCODE_HOOK_FILE);
+  const userPlugin = () => path.join(home, '.config', 'opencode', 'plugins', OPENCODE_HOOK_FILE);
+  const projectPlugin = () => path.join(projectRoot, '.opencode', 'plugins', OPENCODE_HOOK_FILE);
 
   it('does nothing when OpenCode is not installed (no user config dir)', async () => {
     await reconcileHooksToAllTools(toolPaths, projectRoot, [], manifest());
@@ -447,7 +460,7 @@ describe('reconcileHooksToAllTools routes opencode to the plugin adapter', () =>
   });
 
   it('keeps a single copy when reconciling a project-scope base dir', async () => {
-    // OpenCode loads BOTH ~/.config/opencode/plugin and <project>/.opencode/plugin,
+    // OpenCode loads BOTH ~/.config/opencode/plugins and <project>/.opencode/plugins,
     // so a project copy next to the user one would dispatch every event twice.
     await fse.ensureDir(path.join(home, '.config', 'opencode'));
     await fse.ensureDir(path.join(projectRoot, '.opencode'));
@@ -496,7 +509,7 @@ describe('team-hook plugins (hooks/hooks.yaml → OpenCode)', () => {
   let tmp: string;
   beforeEach(async () => { tmp = await fse.mkdtemp(path.join(os.tmpdir(), 'teamai-oc-team-')); });
   afterEach(async () => { await fse.remove(tmp); });
-  const userDir = () => path.join(tmp, '.config', 'opencode', 'plugin');
+  const userDir = () => path.join(tmp, '.config', 'opencode', 'plugins');
 
   it('builds a valid V1/V2 plugin that runs the command via the resolved shell (no sh -c)', () => {
     const src = buildTeamHookPluginSource('hook-demo', 'chat.message', 'echo hi >> log', undefined, undefined, 'C:/Git/bin/bash.exe');
@@ -610,12 +623,12 @@ describe('reconcileHooksToAllTools: OpenCode scope + team hooks', () => {
 
   const toolPaths = { opencode: { skills: '.opencode/skills' } } as Record<string, { settings?: string }>;
   const manifest = () => path.join(tmp, 'managed-hooks.json');
-  const projectPlugin = () => path.join(projectRoot, '.opencode', 'plugin', OPENCODE_HOOK_FILE);
-  const projectTeam = (id: string) => path.join(projectRoot, '.opencode', 'plugin', `${TEAM_HOOK_FILE_PREFIX}${id}.ts`);
-  const userPlugin = () => path.join(home, '.config', 'opencode', 'plugin', OPENCODE_HOOK_FILE);
+  const projectPlugin = () => path.join(projectRoot, '.opencode', 'plugins', OPENCODE_HOOK_FILE);
+  const projectTeam = (id: string) => path.join(projectRoot, '.opencode', 'plugins', `${TEAM_HOOK_FILE_PREFIX}${id}.ts`);
+  const userPlugin = () => path.join(home, '.config', 'opencode', 'plugins', OPENCODE_HOOK_FILE);
   const teamDef = { source: 'team', key: 'hook-demo', event: 'UserPromptSubmit', command: 'echo hi', description: 'demo' } as never;
 
-  it('honors project scope: plugin + team hooks land in <project>/.opencode/plugin', async () => {
+  it('honors project scope: plugin + team hooks land in <project>/.opencode/plugins', async () => {
     await fse.ensureDir(path.join(projectRoot, '.opencode'));
     await reconcileHooksToAllTools(toolPaths, projectRoot, [teamDef], manifest(), {
       resourceScope: 'project',

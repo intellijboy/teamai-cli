@@ -1522,7 +1522,7 @@ function adapterDirIn(adapter: Exclude<HookAdapterId, 'openclaw-hook'>, homeOf: 
 
   switch (adapter) {
     case 'opencode-plugin':
-      return p.join(homeOf('opencode'), 'plugin');
+      return p.join(homeOf('opencode'), 'plugins');
     case 'pi-extension':
       return p.join(homeOf('pi'), 'extensions');
     case 'omp-extension':

@@ -14,8 +14,8 @@ it('installs OpenCode plugins in the recorded home and reads user context there'
   const home = path.join(root, 'home');
   const project = path.join(root, 'project');
   const moved = path.join(root, 'moved-opencode');
-  fs.mkdirSync(path.join(moved, 'plugin'), { recursive: true });
-  fs.writeFileSync(path.join(moved, 'plugin', 'personal.ts'), '// keep moved personal');
+  fs.mkdirSync(path.join(moved, 'plugins'), { recursive: true });
+  fs.writeFileSync(path.join(moved, 'plugins', 'personal.ts'), '// keep moved personal');
   fs.mkdirSync(path.join(home, '.config', 'opencode'), { recursive: true });
   fs.mkdirSync(project);
   const env: NodeJS.ProcessEnv = { ...process.env, OPENCODE_CONFIG_DIR: moved, HOME: home, USERPROFILE: home, GIT_CONFIG_GLOBAL: path.join(home, '.gitconfig'),
@@ -42,9 +42,9 @@ it('installs OpenCode plugins in the recorded home and reads user context there'
       'enabledAgents: [opencode]', 'additionalRoles: []', '',
     ].join('\n'));
     cli('pull', '--force');
-    const extension = path.join(moved, 'plugin', 'teamai-hooks.ts');
+    const extension = path.join(moved, 'plugins', 'teamai-hooks.ts');
     expect(fs.readFileSync(extension, 'utf8')).toContain('[teamai] hooks plugin');
-    expect(fs.existsSync(path.join(home, '.config', 'opencode', 'plugin', 'teamai-hooks.ts'))).toBe(false);
+    expect(fs.existsSync(path.join(home, '.config', 'opencode', 'plugins', 'teamai-hooks.ts'))).toBe(false);
     fs.writeFileSync(path.join(moved, 'teamai-context.md'), 'MOVED-USER-CONTEXT');
     const host = await loadV2Plugin(fs.readFileSync(extension, 'utf8'), {}, project);
     try {
@@ -58,7 +58,7 @@ it('installs OpenCode plugins in the recorded home and reads user context there'
     expect(cli('hooks', 'list')).toContain(extension);
     cli('hooks', 'remove');
     expect(fs.existsSync(extension)).toBe(false);
-    expect(fs.readFileSync(path.join(moved, 'plugin', 'personal.ts'), 'utf8')).toBe('// keep moved personal');
+    expect(fs.readFileSync(path.join(moved, 'plugins', 'personal.ts'), 'utf8')).toBe('// keep moved personal');
   } finally {
     await waitForDetachedChildren();
     fs.rmSync(root, { recursive: true, force: true });

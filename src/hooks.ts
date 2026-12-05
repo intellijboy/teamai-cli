@@ -3841,8 +3841,8 @@ export async function hasTeamaiHooks(
 /**
  * Reconcile the single teamai OpenCode plugin.
  *
- * OpenCode auto-loads plugins from BOTH `~/.config/opencode/plugin` and
- * `<project>/.opencode/plugin`, so a project-scope copy living next to a
+ * OpenCode auto-loads plugins from BOTH `~/.config/opencode/plugins` and
+ * `<project>/.opencode/plugins`, so a project-scope copy living next to a
  * user-scope one makes OpenCode load two identical plugins and dispatch every
  * event twice. teamai therefore keeps exactly one copy, in the user plugin dir —
  * matching the settings.json hooks of every other tool, which also live in HOME

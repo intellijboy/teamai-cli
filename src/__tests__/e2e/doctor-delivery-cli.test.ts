@@ -216,7 +216,7 @@ describe('teamai doctor delivery checks (e2e)', () => {
       // Every file a pull puts the block in on this machine, e.g. ~/.zshenv when zsh is installed.
       ({ paths: profiles } = await envLoaderProfiles(undefined, loader));
       // OpenCode V2 reads no `instructions`: teamai's plugin, as this build writes it, adds the team rules.
-      write(path.join(home, '.config', 'opencode', 'plugin', 'teamai-hooks.ts'), buildPluginSource(undefined, CLI));
+      write(path.join(home, '.config', 'opencode', 'plugins', 'teamai-hooks.ts'), buildPluginSource(undefined, CLI));
     } finally {
       process.env.HOME = realHome;
       process.env.SHELL = realShell;

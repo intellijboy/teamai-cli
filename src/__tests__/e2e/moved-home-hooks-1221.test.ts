@@ -43,7 +43,7 @@ describe('hooks follow a moved CodeBuddy and OpenCode home (#1221, real CLI)', (
 
   it('injects into the moved homes, and uninstall also clears the default-home copies an earlier release wrote', () => {
     const movedSettings = path.join(sandbox, 'cb', 'settings.json');
-    const movedPlugin = path.join(sandbox, 'xdg', 'opencode', 'plugin', 'teamai-hooks.ts');
+    const movedPlugin = path.join(sandbox, 'xdg', 'opencode', 'plugins', 'teamai-hooks.ts');
     const defaultSettings = path.join(home, '.codebuddy', 'settings.json');
     const defaultPlugin = path.join(home, '.config', 'opencode', 'plugin', 'teamai-hooks.ts');
 
@@ -76,7 +76,7 @@ describe('hooks follow a moved CodeBuddy and OpenCode home (#1221, real CLI)', (
     fs.mkdirSync(path.dirname(defaultSettings), { recursive: true });
     fs.copyFileSync(movedSettings, defaultSettings);
     fs.mkdirSync(path.dirname(defaultPlugin), { recursive: true });
-    fs.copyFileSync(path.join(sandbox, 'xdg', 'opencode', 'plugin', 'teamai-hooks.ts'), defaultPlugin);
+    fs.copyFileSync(path.join(sandbox, 'xdg', 'opencode', 'plugins', 'teamai-hooks.ts'), defaultPlugin);
 
     run('hooks', 'remove');
 
@@ -87,7 +87,7 @@ describe('hooks follow a moved CodeBuddy and OpenCode home (#1221, real CLI)', (
 
   // OpenCode 1.x loads the default config dir's plugins beside OPENCODE_CONFIG_DIR's, deduping by file URL only.
   it('hooks inject leaves one OpenCode plugin, so OpenCode 1.x does not fire every event twice', () => {
-    const movedPlugin = path.join(sandbox, 'oc', 'plugin', 'teamai-hooks.ts');
+    const movedPlugin = path.join(sandbox, 'oc', 'plugins', 'teamai-hooks.ts');
     const defaultPlugin = path.join(home, '.config', 'opencode', 'plugin', 'teamai-hooks.ts');
     env = { ...env, XDG_CONFIG_HOME: '', OPENCODE_CONFIG_DIR: path.join(sandbox, 'oc') };
     fs.mkdirSync(path.join(sandbox, 'oc'));
@@ -124,7 +124,7 @@ describe('hooks follow a moved CodeBuddy and OpenCode home (#1221, real CLI)', (
 
     run('hooks', 'inject');
 
-    expect(fs.existsSync(path.join(moved, 'plugin', 'teamai-hooks.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(moved, 'plugins', 'teamai-hooks.ts'))).toBe(true);
   });
 
   // A Muse team hook carries no marker: only its record names it, and an HTTP-backed team has no

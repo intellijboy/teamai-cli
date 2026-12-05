@@ -1682,7 +1682,7 @@ describe('reconcileTeamHooksForConfig — legacy projectRoot sweep', () => {
   } as unknown as TeamaiConfig;
 
   const opencodePlugin = () =>
-    path.join(home, '.config', 'opencode', 'plugin', 'teamai-hooks.ts');
+    path.join(home, '.config', 'opencode', 'plugins', 'teamai-hooks.ts');
   const hermesScript = () => path.join(home, '.hermes', 'hooks', 'teamai-status-report.sh');
 
   it('keeps the HOME OpenCode plugin and Hermes hook it just installed', async () => {

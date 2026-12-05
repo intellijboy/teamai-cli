@@ -800,7 +800,7 @@ describe('OpenCode V2 delivery through the teamai plugin (#993 bug 6)', () => {
 
   /** What the plugin the CLI installed adds to a V2 session's system prompt in `directory`, through `hook`. */
   async function systemTexts(home: string, directory: string, hook: 'context' | 'compaction'): Promise<string[]> {
-    const source = fs.readFileSync(path.join(home, '.config', 'opencode', 'plugin', 'teamai-hooks.ts'), 'utf8');
+    const source = fs.readFileSync(path.join(home, '.config', 'opencode', 'plugins', 'teamai-hooks.ts'), 'utf8');
     const host = await loadV2Plugin(source, {}, directory);
     const event = { sessionID: 'ses_v2', system: [] as Array<{ type: string; text: string }> };
     await host.callbacks[`session.${hook}`](event);
@@ -871,7 +871,7 @@ describe('OpenCode V2 delivery through the teamai plugin (#993 bug 6)', () => {
     expect(v2.get('opencode adds the team instructions to its prompt')?.ok).toBe(true);
     expect(v2.has('Team instructions are listed in opencode instructions')).toBe(false);
 
-    const plugin = path.join(member.home, '.config', 'opencode', 'plugin', 'teamai-hooks.ts');
+    const plugin = path.join(member.home, '.config', 'opencode', 'plugins', 'teamai-hooks.ts');
     fs.rmSync(plugin);
     const noPlugin = await doctor(withOpencode('opencode v2.0.24'));
     for (const name of ['Team rules are active in opencode', 'opencode adds the team instructions to its prompt']) {

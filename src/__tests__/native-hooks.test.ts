@@ -79,14 +79,14 @@ describe('reconcileNativeHooks — ts copies', () => {
 
     await reconcileNativeHooks(team(), config());
 
-    const dest = path.join(home, '.config', 'opencode', 'plugin', 'teamai-notify.ts');
+    const dest = path.join(home, '.config', 'opencode', 'plugins', 'teamai-notify.ts');
     expect(fs.readFileSync(dest, 'utf-8')).toBe('export const x = 1;\n');
   });
 
   it('skips a tool that is not installed', async () => {
     nativeFile('opencode', 'notify.ts', 'export {};');
     await reconcileNativeHooks(team(), config());
-    expect(fs.existsSync(path.join(home, '.config', 'opencode', 'plugin', 'teamai-notify.ts'))).toBe(false);
+    expect(fs.existsSync(path.join(home, '.config', 'opencode', 'plugins', 'teamai-notify.ts'))).toBe(false);
   });
 
   it('honors the enabledAgents whitelist and skips tools without a definition', async () => {
@@ -97,7 +97,7 @@ describe('reconcileNativeHooks — ts copies', () => {
 
     await reconcileNativeHooks(team(), config({ enabledAgents: ['opencode'] }));
 
-    expect(fs.existsSync(path.join(home, '.config', 'opencode', 'plugin', 'teamai-notify.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(home, '.config', 'opencode', 'plugins', 'teamai-notify.ts'))).toBe(true);
     expect(fs.existsSync(path.join(home, '.pi', 'agent', 'extensions', 'teamai-extra.ts'))).toBe(false);
   });
 
@@ -105,7 +105,7 @@ describe('reconcileNativeHooks — ts copies', () => {
     nativeFile('opencode', 'notify.ts', 'export const x = 1;\n');
     fs.mkdirSync(path.join(home, '.config', 'opencode'), { recursive: true });
     await reconcileNativeHooks(team(), config());
-    const dest = path.join(home, '.config', 'opencode', 'plugin', 'teamai-notify.ts');
+    const dest = path.join(home, '.config', 'opencode', 'plugins', 'teamai-notify.ts');
 
     // Team deletes the artifact; an unedited copy is torn down.
     fs.rmSync(path.join(repo, 'hooks', 'native', 'opencode', 'notify.ts'));
@@ -192,10 +192,10 @@ describe('reconcileNativeHooks — gates', () => {
     const t = { ...team(), sharing: { hooks: { autoApply: false, requireTeamScripts: false } } } as unknown as TeamaiConfig;
 
     await reconcileNativeHooks(t, config(), { auto: true });
-    expect(fs.existsSync(path.join(home, '.config', 'opencode', 'plugin', 'teamai-notify.ts'))).toBe(false);
+    expect(fs.existsSync(path.join(home, '.config', 'opencode', 'plugins', 'teamai-notify.ts'))).toBe(false);
 
     await reconcileNativeHooks(t, config(), { auto: false });
-    expect(fs.existsSync(path.join(home, '.config', 'opencode', 'plugin', 'teamai-notify.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(home, '.config', 'opencode', 'plugins', 'teamai-notify.ts'))).toBe(true);
   });
 
   it('drops artifacts when TEAMAI_HOOKS_DISABLED is set', async () => {
@@ -203,6 +203,6 @@ describe('reconcileNativeHooks — gates', () => {
     nativeFile('opencode', 'notify.ts', 'export {};');
     fs.mkdirSync(path.join(home, '.config', 'opencode'), { recursive: true });
     await reconcileNativeHooks(team(), config());
-    expect(fs.existsSync(path.join(home, '.config', 'opencode', 'plugin', 'teamai-notify.ts'))).toBe(false);
+    expect(fs.existsSync(path.join(home, '.config', 'opencode', 'plugins', 'teamai-notify.ts'))).toBe(false);
   });
 });

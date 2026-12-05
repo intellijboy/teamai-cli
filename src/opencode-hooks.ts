@@ -4,7 +4,8 @@
  * Unlike every other agent teamai targets, OpenCode has no settings.json-style
  * shell-command hook list. Instead it auto-loads JS/TS *plugins* — the config
  * loader scans `{plugin,plugins}/*.{ts,js}` under each `.opencode` dir (project
- * scope) and `~/.config/opencode` (user scope). A plugin default-exports a
+ * scope) and `~/.config/opencode` (user scope); we use `plugins/`, its current
+ * discovery layout. A plugin default-exports a
  * definition with `server` (V1) and `setup` (V2); teamai subscribes to OpenCode's own
  * events and shells out to the same `teamai hook-dispatch` entry point every
  * other agent uses.
@@ -36,8 +37,14 @@ import { bridgedTeamHookFile } from './bridged-team-hooks.js';
 import { opencodeMajorVersion } from './opencode-version.js';
 
 /** Plugin directory name under an OpenCode config dir. OpenCode scans both
- *  `plugin/` and `plugins/`; we use the singular, matching the docs examples. */
-export const OPENCODE_PLUGIN_DIR = 'plugin';
+ *  `plugin/` and `plugins/`; we use the plural, matching the docs' discovery
+ *  layout for V2. */
+export const OPENCODE_PLUGIN_DIR = 'plugins';
+
+/** The singular plugin directory earlier releases wrote into. OpenCode still
+ *  scans it, so a leftover copy would dispatch every event twice; a reconcile
+ *  sweeps teamai's file from it. */
+export const OPENCODE_LEGACY_PLUGIN_DIR = 'plugin';
 
 /** Filename of the teamai-managed OpenCode plugin. */
 export const OPENCODE_HOOK_FILE = 'teamai-hooks.ts';
@@ -59,12 +66,19 @@ const TEAMAI_MARKER = '[teamai]';
 /**
  * Resolve the plugin directory for an OpenCode scope.
  *
- * - project scope: `<baseDir>/.opencode/plugin`, where earlier releases put a copy
- * - user scope:    the `plugin` directory of OpenCode's config home, which a
+ * - project scope: `<baseDir>/.opencode/plugins`, where earlier releases put a copy
+ * - user scope:    the `plugins` directory of OpenCode's config home, which a
  *   recorded or env move relocates (`hookAdapterDir`), whatever `baseDir` says
  */
 export function resolveOpencodePluginDir(baseDir: string, scope: 'project' | 'user'): string {
   return scope === 'project' ? path.join(baseDir, '.opencode', OPENCODE_PLUGIN_DIR) : hookAdapterDir('opencode-plugin');
+}
+
+/** The singular plugin directory earlier releases wrote teamai's file into, for the same scope. */
+export function resolveLegacyOpencodePluginDir(baseDir: string, scope: 'project' | 'user'): string {
+  return scope === 'project'
+    ? path.join(baseDir, '.opencode', OPENCODE_LEGACY_PLUGIN_DIR)
+    : path.join(path.dirname(hookAdapterDir('opencode-plugin')), OPENCODE_LEGACY_PLUGIN_DIR);
 }
 
 /**
@@ -488,6 +502,10 @@ export async function injectOpencodeHooks(baseDir: string, scope: 'project' | 'u
     return;
   }
 
+  // Sweep the singular directory an earlier release wrote into, so OpenCode does
+  // not load both copies and dispatch every event twice.
+  await removeOpencodePlugin(resolveLegacyOpencodePluginDir(baseDir, scope));
+
   const file = path.join(resolveOpencodePluginDir(baseDir, scope), OPENCODE_HOOK_FILE);
 
   if (await writeIfChanged(file, buildPluginSource(undefined, entry))) {
@@ -526,9 +544,10 @@ export async function opencodeDeliversThroughPlugin(teamConfig: TeamaiConfig, lo
   return await opencodeMajorVersion() >= 2;
 }
 
-/** Remove the teamai OpenCode plugin for a scope if present. */
+/** Remove the teamai OpenCode plugin for a scope if present, both in the current plural directory and the singular one earlier releases wrote into. */
 export async function removeOpencodeHooks(baseDir: string, scope: 'project' | 'user'): Promise<void> {
   await removeOpencodePlugin(resolveOpencodePluginDir(baseDir, scope));
+  await removeOpencodePlugin(resolveLegacyOpencodePluginDir(baseDir, scope));
 }
 
 /** Remove teamai's hook plugin from the OpenCode plugin directory `pluginDir`. */
@@ -560,8 +579,8 @@ export async function removeOpencodeAgentHook(opts: {
   scope: 'project' | 'user';
 }): Promise<void> {
   assertSafeSlug(opts.slug);
-  // And the copy an earlier release left under the default home (#1221).
-  const dirs = [resolveOpencodePluginDir(opts.baseDir, opts.scope), opts.scope === 'user' ? await earlierHookAdapterDir('opencode-plugin') : null];
+  // The singular directory earlier releases wrote into, and the copy left under the default home (#1221).
+  const dirs = [resolveOpencodePluginDir(opts.baseDir, opts.scope), resolveLegacyOpencodePluginDir(opts.baseDir, opts.scope), opts.scope === 'user' ? await earlierHookAdapterDir('opencode-plugin') : null];
 
   for (const dir of dirs) {
     const file = dir === null ? null : path.join(dir, `teamai-agent-${opts.slug}.ts`);
@@ -745,11 +764,11 @@ export async function syncOpencodeTeamHooks(
   }
 }
 
-/** Remove every generated team-hook plugin for a scope. */
+/** Remove every generated team-hook plugin for a scope, both in the current plural directory and the singular one earlier releases wrote into. */
 export async function removeOpencodeTeamHooks(baseDir: string, scope: 'project' | 'user'): Promise<void> {
-  const dir = resolveOpencodePluginDir(baseDir, scope);
-
-  for (const id of await listTeamHookIds(dir)) {
-    await remove(path.join(dir, `${TEAM_HOOK_FILE_PREFIX}${id}.ts`));
+  for (const dir of [resolveOpencodePluginDir(baseDir, scope), resolveLegacyOpencodePluginDir(baseDir, scope)]) {
+    for (const id of await listTeamHookIds(dir)) {
+      await remove(path.join(dir, `${TEAM_HOOK_FILE_PREFIX}${id}.ts`));
+    }
   }
 }

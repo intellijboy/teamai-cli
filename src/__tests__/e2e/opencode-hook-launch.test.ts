@@ -23,7 +23,7 @@ it('runs the CLI-generated OpenCode plugin with an empty service PATH', () => {
     const env = { ...process.env, HOME: home, USERPROFILE: home, FORCE_COLOR: '0' };
     const inject = spawnSync(process.execPath, [cli, 'hooks', 'inject'], { cwd: home, env, encoding: 'utf8' });
     expect(inject.status, inject.stdout + inject.stderr).toBe(0);
-    const plugin = path.join(home, '.config', 'opencode', 'plugin', 'teamai-hooks.ts');
+    const plugin = path.join(home, '.config', 'opencode', 'plugins', 'teamai-hooks.ts');
     const compiled = plugin.replace(/\.ts$/, '.test.mjs');
     fs.copyFileSync(plugin, compiled);
     const run = spawnSync(process.execPath, ['--input-type=module', '-e', `

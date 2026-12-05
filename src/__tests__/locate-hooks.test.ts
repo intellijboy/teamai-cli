@@ -198,24 +198,24 @@ const ROWS: readonly (FilesRow | OtherRow)[] = [
     install: { self: true },
     source: 'ZCode 3.16.2 source: the CLI runs user-level hooks only, so self mode installs them in ~/.zcode/cli/config.json (#1330)',
   }),
-  adapter('opencode', 'user', '~/.config/opencode/plugin', '~/.config/opencode', { source: OPENCODE_SOURCE }),
-  adapter('opencode', 'user', '/xdg/opencode/plugin', '/xdg/opencode', {
-    env: { XDG_CONFIG_HOME: '/xdg' }, retired: [{ at: '~/.config/opencode/plugin', was: 'default' }],
+  adapter('opencode', 'user', '~/.config/opencode/plugins', '~/.config/opencode', { source: OPENCODE_SOURCE }),
+  adapter('opencode', 'user', '/xdg/opencode/plugins', '/xdg/opencode', {
+    env: { XDG_CONFIG_HOME: '/xdg' }, retired: [{ at: '~/.config/opencode/plugins', was: 'default' }],
     source: `${OPENCODE_SOURCE}; earlier releases wrote the plugin to ~/.config/opencode`,
   }),
-  adapter('opencode', 'user', '/oc/plugin', '/oc', {
-    env: { OPENCODE_CONFIG_DIR: '/oc' }, retired: [{ at: '~/.config/opencode/plugin', was: 'default' }],
+  adapter('opencode', 'user', '/oc/plugins', '/oc', {
+    env: { OPENCODE_CONFIG_DIR: '/oc' }, retired: [{ at: '~/.config/opencode/plugins', was: 'default' }],
     source: OPENCODE_SOURCE,
   }),
-  adapter('opencode', 'project', '/xdg/opencode/plugin', '/xdg/opencode', {
-    env: { XDG_CONFIG_HOME: '/xdg' }, retired: [{ at: '~/.config/opencode/plugin', was: 'default' }],
+  adapter('opencode', 'project', '/xdg/opencode/plugins', '/xdg/opencode', {
+    env: { XDG_CONFIG_HOME: '/xdg' }, retired: [{ at: '~/.config/opencode/plugins', was: 'default' }],
     source: `${OPENCODE_SOURCE}; ${TEAM}`,
   }),
-  adapter('opencode', 'project', '/oc/plugin', '/oc', {
-    env: { OPENCODE_CONFIG_DIR: '/oc' }, retired: [{ at: '~/.config/opencode/plugin', was: 'default' }],
+  adapter('opencode', 'project', '/oc/plugins', '/oc', {
+    env: { OPENCODE_CONFIG_DIR: '/oc' }, retired: [{ at: '~/.config/opencode/plugins', was: 'default' }],
     source: `${OPENCODE_SOURCE}; ${TEAM}`,
   }),
-  adapter('opencode', 'project', '~/.config/opencode/plugin', '~/.config/opencode', {
+  adapter('opencode', 'project', '~/.config/opencode/plugins', '~/.config/opencode', {
     install: { self: true }, source: `${SELF}: OpenCode loads the HOME plugin, so one copy dispatches every event once`,
   }),
   adapter('pi', 'user', '~/.pi/agent/extensions', '~/.pi', { source: 'issue #1221 matrix, Pi user hooks (v, Pi 0.99.2)' }),

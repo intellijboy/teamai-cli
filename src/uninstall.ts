@@ -134,7 +134,7 @@ interface RemovalPlan {
   hookFiles: Array<{ path: string; tool: string; manifestPath: string; teamOnly?: boolean; legacyManifestPath?: string; teamHookProjectRoot?: string; mainCheckout?: MainCheckoutHooks; keepRecords?: boolean; keepBuiltins?: boolean; copilotGlobal?: true }>;
   /** OpenClaw-style hook dirs (<base>/.<tool>/hooks) holding teamai HOOK.md+handler.ts. */
   openclawHookDirs: Array<{ hooksDir: string; tool: string; takesConfig: boolean }>;
-  /** OpenCode teamai plugin files (.opencode/plugin/teamai-*.ts) to delete. */
+  /** OpenCode teamai plugin files (.opencode/plugins/teamai-*.ts) to delete. */
   opencodePluginDirs: string[];
   /** teamai's OMP extension in every profile that has one (~/.omp/agent/extensions/teamai-hooks.ts, ~/.omp/profiles/<name>/agent/…). */
   ompHookFiles: string[];
@@ -592,14 +592,15 @@ async function discoverToolResources(
     else if (found !== null) res.keptGlobal.push(found);
   } else if (tool === 'opencode') {
     // OpenCode has no settings file; its teamai hooks are plugin .ts files in the
-    // user plugin dirs (`hookDirs`) or in <projectRoot>/.opencode/plugin, where an
+    // user plugin dirs (`hookDirs`) or in <projectRoot>/.opencode/plugins, where an
     // earlier layout wrote a project copy that OpenCode loads alongside the user one.
-    const { resolveOpencodePluginDir, OPENCODE_HOOK_FILE } = await import('./opencode-hooks.js');
+    const { resolveOpencodePluginDir, resolveLegacyOpencodePluginDir, OPENCODE_HOOK_FILE } = await import('./opencode-hooks.js');
 
     const projectDirs = scope === 'project' && path.resolve(baseDir) !== path.resolve(getUserHome())
-      ? [resolveOpencodePluginDir(baseDir, 'project')]
+      ? [resolveOpencodePluginDir(baseDir, 'project'), resolveLegacyOpencodePluginDir(baseDir, 'project')]
       : [];
 
+    // `plugin` is the singular directory earlier releases wrote into across past homes; the current home's `plugins` is in `hookDirs`.
     const historicalPluginDirs = globalAdapters
       ? (await toolHomesAcrossProfiles('opencode')).map((home) => path.join(home, 'plugin'))
       : [];

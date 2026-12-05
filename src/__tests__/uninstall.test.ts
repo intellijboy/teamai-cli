@@ -1727,7 +1727,7 @@ console.error('Could not remove podman image teamai-warm:fedcba9876543210: podma
     const repoPath = path.join(projectRoot, '.teamai', 'team-repo');
     await fse.ensureDir(repoPath);
     vi.stubEnv('HOME', homeDir);
-    const agentHook = path.join(homeDir, '.config', 'opencode', 'plugin', 'teamai-agent-review.ts');
+    const agentHook = path.join(homeDir, '.config', 'opencode', 'plugins', 'teamai-agent-review.ts');
     await fse.outputFile(agentHook, '// [teamai] agent hook');
     const teamConfig = TeamaiConfigSchema.parse({ team: 't', repo: 'https://example.invalid/t.git' });
     const localConfig = makeLocalConfig(homeDir, repoPath, { scope: 'project', projectRoot });
@@ -1795,7 +1795,7 @@ console.error('Could not remove podman image teamai-warm:fedcba9876543210: podma
         return { kept, holdsTeamai: () => fse.pathExists(kept) };
       }
       case 'opencode-plugin': {
-        const kept = path.join(homeDir, '.config', 'opencode', 'plugin', 'teamai-hooks.ts');
+        const kept = path.join(homeDir, '.config', 'opencode', 'plugins', 'teamai-hooks.ts');
         await fse.outputFile(kept, '// [teamai] hooks plugin');
         return { kept, holdsTeamai: () => fse.pathExists(kept) };
       }
@@ -4136,8 +4136,8 @@ console.error('Could not remove podman image teamai-warm:fedcba9876543210: podma
     await fse.writeFile(path.join(projectRoot, '.teamai', 'config.yaml'), 'scope: project');
 
     // teamai writes the plugin into the user dir; the project dir may still hold
-    // a copy from an earlier layout, plus an agent-hook plugin.
-    const userPlugin = path.join(homeDir, '.config', 'opencode', 'plugin');
+    // a copy from an earlier layout (the singular `plugin` dir), plus an agent-hook plugin.
+    const userPlugin = path.join(homeDir, '.config', 'opencode', 'plugins');
     const projectPlugin = path.join(projectRoot, '.opencode', 'plugin');
     await fse.ensureDir(userPlugin);
     await fse.ensureDir(projectPlugin);
@@ -4537,7 +4537,7 @@ console.error('Could not remove podman image teamai-warm:fedcba9876543210: podma
   });
 
   it.each([
-    { tool: 'opencode', env: 'XDG_CONFIG_HOME', moved: ['opencode', 'plugin'], fallback: ['.config', 'opencode', 'plugin'], file: 'teamai-hooks.ts', marker: '// [teamai] hooks plugin' },
+    { tool: 'opencode', env: 'XDG_CONFIG_HOME', moved: ['opencode', 'plugins'], fallback: ['.config', 'opencode', 'plugins'], file: 'teamai-hooks.ts', marker: '// [teamai] hooks plugin' },
     { tool: 'pi', env: 'PI_CODING_AGENT_DIR', moved: ['extensions'], fallback: ['.pi', 'agent', 'extensions'], file: 'teamai-hooks.ts', marker: '// [teamai] hooks extension' },
   ])('removes the $tool hook from its moved home and the default-home copy an earlier release wrote (#1221)', async ({ tool, env, moved, fallback, file, marker }) => {
     const homeDir = path.join(tmpDir, 'home');
@@ -5945,7 +5945,7 @@ console.error('Could not remove podman image teamai-warm:fedcba9876543210: podma
     const oldHome = path.join(oldXdg, 'opencode');
     const newHome = path.join(newXdg, 'opencode');
     const oldSkill = path.join(oldHome, 'skills', 'teamai', 'SKILL.md');
-    const oldPlugin = path.join(oldHome, 'plugin', 'teamai-hooks.ts');
+    const oldPlugin = path.join(oldHome, 'plugins', 'teamai-hooks.ts');
     await fse.outputFile(oldSkill, shipped('teamai', 'SKILL.md'));
     await fse.outputFile(oldPlugin, '// [teamai] OpenCode hook plugin');
     await fse.outputJson(path.join(homeDir, '.teamai', 'tool-homes.json'), { opencode: newHome });
