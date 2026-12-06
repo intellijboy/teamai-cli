@@ -24,9 +24,11 @@ const pad = (value) => String(value).padStart(2, '0');
 const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}`;
 
 packageJson.version = `${base}-beta.${stamp}`;
+
 writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`);
 
 let tarball;
+
 try {
   tarball = execSync('npm pack', { encoding: 'utf8' })
     .trim()

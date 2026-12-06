@@ -23,7 +23,7 @@
    teamai init https://github.com/your-org/your-repo
    ```
    `init` 会识别 Git 平台、需要时让你登录、把你登记为成员、给找到的 AI 工具装上会话启动钩子，最后做一次 pull。
-   这里请显式传自己的仓库。省略仓库时，init 使用内置的团队默认地址 `https://gitee.com/ijboy/dry-martine-harness`；这个默认值用于加入本团队，不用于新建团队。省略 `--agent` 时会初始化 `claude` 与 `opencode`。
+   这里请显式传自己的仓库。省略仓库时，init 会读取环境变量 `TEAMAI_REPO_URL`，变量不存在时在终端提示你输入仓库 URL。省略 `--agent` 时会初始化 `claude` 与 `opencode`。
 3. 检查一下。
    ```bash
    teamai doctor      # 每一行都应通过
@@ -36,7 +36,7 @@
 
 ### 加入团队
 
-使用管理员给的仓库地址，或省略仓库以使用内置团队默认地址。
+使用管理员给的仓库地址，或省略仓库让 init 读取 `TEAMAI_REPO_URL` 或提示你输入。
 
 1. 在你使用 AI 工具的项目里初始化。
 
@@ -51,7 +51,7 @@
    ```
    加上 `--scope user` 会装到用户主目录，这台机器上的每个项目都能看见。不加的话，文件只进当前项目。
 
-   也可以省略仓库和 `--agent`：init 会使用内置团队仓库 `https://gitee.com/ijboy/dry-martine-harness`，并初始化 `claude` 与 `opencode`。显式传入其中任一项即可覆盖对应默认值。
+   也可以省略仓库和 `--agent`：init 会读取环境变量 `TEAMAI_REPO_URL`，变量不存在时在终端提示你输入仓库 URL，并初始化 `claude` 与 `opencode`。显式传入其中任一项即可覆盖对应默认值。
 
    在 Git 仓库中，即使从子目录运行 init，也会使用仓库根目录。如果根目录已有 workspace 配置，要到根目录修改；普通子文件夹不能单独配置，即使加 `--force` 也不能覆盖父配置。嵌套仓库和 linked worktree 各自使用自己的工作区根目录。
 2. 检查一下。

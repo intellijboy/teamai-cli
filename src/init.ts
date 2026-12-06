@@ -809,16 +809,34 @@ export function resolveInitRepo(
   return pos ?? flag;
 }
 
-/** Team repo `init` uses when no repo argument is given. */
-export const DEFAULT_INIT_REPO = 'https://gitee.com/ijboy/dry-martine-harness';
-
 /** Tools `init` enables when no --agent is given; the first launchable one becomes ai.tool. */
 // oxlint-disable-next-line teamai/tool-facts -- the team's default tool set is a product choice, not a per-tool fact
 export const DEFAULT_INIT_AGENTS = ['claude', 'opencode'];
 
-/** The repo `init` uses: the positional or --repo value, else {@link DEFAULT_INIT_REPO}. */
-export function initRepoOrDefault(positional: string | undefined, repoFlag: string | undefined): string {
-  return resolveInitRepo(positional, repoFlag) ?? DEFAULT_INIT_REPO;
+/** The repo `init` uses: the positional or --repo value, else TEAMAI_REPO_URL, else a terminal prompt. */
+export async function initRepoOrDefault(
+  positional: string | undefined,
+  repoFlag: string | undefined,
+): Promise<string> {
+  const explicit = resolveInitRepo(positional, repoFlag);
+
+  if (explicit !== undefined) return explicit;
+
+  const fromEnv = process.env.TEAMAI_REPO_URL?.trim();
+
+  if (fromEnv) return fromEnv;
+
+  if (!isInteractive()) {
+    throw new Error(
+      'No team repo given. Pass one as `teamai init <repo>` or `--repo <repo>`, or set TEAMAI_REPO_URL.',
+    );
+  }
+
+  for (;;) {
+    const answer = await askQuestion('Team repo URL: ');
+
+    if (answer !== '') return answer;
+  }
 }
 
 /** The tools `init` enables: the normalized --agent list, else {@link DEFAULT_INIT_AGENTS}. */
@@ -2288,7 +2306,7 @@ export async function init(options: GlobalOptions & {
   let repoInput: string;
 
   try {
-    repoInput = initRepoOrDefault(options.repoPositional, options.repo);
+    repoInput = await initRepoOrDefault(options.repoPositional, options.repo);
   } catch (e) {
     log.error((e instanceof Error ? e.message : String(e)));
     process.exit(1);

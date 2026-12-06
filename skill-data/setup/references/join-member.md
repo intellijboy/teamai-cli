@@ -9,10 +9,10 @@ Run the commands yourself. Only stop to ask when a step says "ASK".
 
 A member joins an **existing** repo. The admin shares its full URL from the admin.
 
-If the user has not given a full URL, omit the repo: `init` uses the built-in
-team default `https://gitee.com/ijboy/dry-martine-harness`. Do not guess another
-URL, do not probe platforms, and — most importantly — **do not create a new
-repo.** A different team's repo URL must come from that team's admin. (Setting
+If the user has not given a full URL, export `TEAMAI_REPO_URL` from the admin's
+URL, or omit the repo at an interactive terminal so `init` asks the user for it.
+Do not guess another URL, do not probe platforms, and — most importantly —
+**do not create a new repo.** A different team's repo URL must come from that team's admin. (Setting
 up a brand-new team repo is the admin flow — see
 `{SKILL_DIR}/references/setup-admin.md` — not this one.)
 

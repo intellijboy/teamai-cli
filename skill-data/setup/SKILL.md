@@ -41,8 +41,8 @@ and create-repo URLs, and the per-provider caveats, and points at
 
 1. **Use a full URL when you pass the team repo** (e.g.
    `https://github.com/your-org/your-repo`). Never the `owner/repo` short form.
-   Omit the repo to use the built-in team default
-   `https://gitee.com/ijboy/dry-martine-harness`.
+   Omit the repo to use `TEAMAI_REPO_URL`, or run `init` at a terminal so it
+   asks the user for the URL.
 2. **`teamai init` sets up `claude` and `opencode` by default.** Do **not**
    pass `--agent` unless the user names other tools: omitting it installs those
    two, not every AI tool detected. **After init, report which agents were set

@@ -208,8 +208,8 @@ program
 program
   .command('init')
   .description('Initialize teamai (configure Git provider, clone repo, register member)')
-  .argument('[repo]', 'Team repo (owner/repo or full URL). Defaults to https://gitee.com/ijboy/dry-martine-harness. Pass "." for self mode (the current git repo is the team repo).')
-  .option('--repo <repo>', 'Team repo (alias of the positional argument). Defaults to https://gitee.com/ijboy/dry-martine-harness')
+  .argument('[repo]', 'Team repo (owner/repo or full URL). When omitted, init reads TEAMAI_REPO_URL, or asks at a terminal. Pass "." for self mode (the current git repo is the team repo).')
+  .option('--repo <repo>', 'Team repo (alias of the positional argument). When omitted, init reads TEAMAI_REPO_URL, or asks at a terminal.')
   .option('--http <url>', 'Git-free HTTP team repo (read-only consumer; only needs an API key). Without --agent, init sets up claude and opencode.')
   .option('--provider <name>', 'Git provider for the team repo on this machine: tgit, github, cnb, gitlab, gitcode, codeup, or git. Skips auto-detection. `git` uses your existing Git auth and needs no platform token, but opens no PR/MR.')
   .option('--self', 'Self mode: the current git repo is the team repo (equivalent to `teamai init .`). Knowledge lives on main under .teamai/; reports go to the teamai-reports orphan branch.')

@@ -23,7 +23,7 @@
    teamai init https://github.com/your-org/your-repo
    ```
    `init` detects the Git host, signs you in if needed, registers you as a member, installs a session-start hook in the AI tools it finds, and pulls.
-   Pass your own repo here. If you omit it, init uses the built-in team default `https://gitee.com/ijboy/dry-martine-harness`, which is for joining this team, not for creating a new one. Omitting `--agent` sets up `claude` and `opencode`.
+   Pass your own repo here. If you omit it, init reads the repo from the `TEAMAI_REPO_URL` environment variable, or asks you for the URL at the terminal. Omitting `--agent` sets up `claude` and `opencode`.
 3. Check it.
    ```bash
    teamai doctor      # every line should pass
@@ -36,7 +36,7 @@ More management features are in [Distribution mechanism](./distribution.md).
 
 ### Join a team
 
-You need the repo URL from your admin, or omit it to use the built-in team default.
+You need the repo URL from your admin, or let init read `TEAMAI_REPO_URL` or ask you for it.
 
 1. Initialize in the project where you use your AI tool.
 
@@ -51,7 +51,7 @@ You need the repo URL from your admin, or omit it to use the built-in team defau
    ```
    Add `--scope user` to install into your home directory. Every project on this machine then sees the files. Without that flag, files install into this project.
 
-   You can omit the repo and `--agent`: init then uses the built-in team repo `https://gitee.com/ijboy/dry-martine-harness` and sets up `claude` and `opencode`. Pass either one to override that default.
+   You can omit the repo and `--agent`: init then reads the repo from `TEAMAI_REPO_URL`, or asks you for it at the terminal, and sets up `claude` and `opencode`. Pass either one to override that default.
 
    Inside a Git repository, init uses the repository root even when run from a subdirectory. If that root already has a workspace config, run init at the root to change it; a plain subfolder cannot hold a separate config, even with `--force`. A nested repository or linked worktree has its own workspace root.
 2. Check it.
