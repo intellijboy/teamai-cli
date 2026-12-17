@@ -25,7 +25,7 @@ import { realHost, toolHome, type Host } from './tool-home.js';
  * Kept small on purpose — the common coding agents, not the full KNOWN_AGENTS list.
  */
 // oxlint-disable-next-line teamai/tool-facts -- the picker's choices in display order; a tool missing here is still detected
-export const SELF_MODE_AGENT_CHOICES = ['claude', 'codex', 'cursor', 'copilot', 'pi', 'joycode', 'codebuddy', 'workbuddy', 'opencode', 'muse', 'agy'] as const satisfies readonly ToolId[];
+export const SELF_MODE_AGENT_CHOICES = ['claude', 'codex', 'cursor', 'copilot', 'pi', 'joycode', 'codebuddy', 'workbuddy', 'opencode', 'muse', 'agy', 'dsh'] as const satisfies readonly ToolId[];
 
 /**
  * Normalize the `--agent` option into a deduplicated id list.
@@ -219,7 +219,8 @@ export async function seedSelfModeToolDirs(
 
     if (!selfMode && !isCustom) continue;
 
-    const fallbackSkills = KNOWN_AGENTS.find((a) => a.id === id)?.skillsPath;
+    // A known agent that is not a tool teamai ships gets nothing from pull until toolPaths names it, so its default root would stay empty.
+    const fallbackSkills = toolOf(id) !== undefined ? KNOWN_AGENTS.find((a) => a.id === id)?.skillsPath : undefined;
     const agentsDir = ownOf(await locate(id, 'agents', install))?.path ?? null;
     let ensured = await seedToolRoots(id, baseDir, configured[id], agentsDir, fallbackSkills, localConfig.toolRoots);
 

@@ -36,6 +36,7 @@ import { isHttpEnrolled, recordLoginEnrolment } from './hook-fast-path.js';
 import { channelsOf, toolOf } from './tool-registry.js';
 import { readStdin, takeHandedOffHookStdin } from './utils/hook-stdin.js';
 import { isSelfMode } from './types.js';
+import { findGitBashWindows } from './bundled-runtime.js';
 
 export { claudeHookRunsInAnotherHost };
 
@@ -464,6 +465,34 @@ export async function hookDispatchCli(
   matcher: string,
   options: HookDispatchOptions = {},
 ): Promise<void> {
+  // A detached child re-enters here to apply work the foreground hook saved.
+  // This runs before STDIN is read, so neither handoff consumes the hook payload.
+  const applyFile = process.env.TEAMAI_LOCAL_AGENT_APPLY_FILE;
+
+  if (applyFile) {
+    delete process.env.TEAMAI_LOCAL_AGENT_APPLY_FILE;
+    const { applyForegroundCommandHandoff } = await import('./local-agent.js');
+
+    try {
+      await applyForegroundCommandHandoff(applyFile);
+    } finally {
+      process.exit(0);
+    }
+  }
+
+  const inventoryReport = process.env.TEAMAI_LOCAL_AGENT_INVENTORY_REPORT;
+
+  if (inventoryReport) {
+    delete process.env.TEAMAI_LOCAL_AGENT_INVENTORY_REPORT;
+    const { reportDeferredInventory } = await import('./local-agent.js');
+
+    try {
+      await reportDeferredInventory(inventoryReport);
+    } finally {
+      process.exit(0);
+    }
+  }
+
   try {
     await runHookDispatch(event, tool, matcher, options);
   } finally {
@@ -560,7 +589,7 @@ async function runHookDispatch(
 
     // This pass runs inside the login environment: it tells a later prompt whose command deferred that environment
     // whether the machine syncs over HTTP (hook-fast-path.ts runLoginDeferredHook).
-    if (process.platform !== 'win32' && channelsOf(tool).hooks.loginDeferrable) recordLoginEnrolment(raw, process.env);
+    if ((process.platform !== 'win32' || findGitBashWindows() !== null) && channelsOf(tool).hooks.loginDeferrable) recordLoginEnrolment(raw, process.env);
 
     // The detached pull needs the same directory as the capture, even when SessionStart omitted cwd.
     const sessionStartCwd = event === 'session-start' && localConfig ? inheritedCwd : undefined;

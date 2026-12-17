@@ -22,7 +22,7 @@
    cd /path/to/my-workspace
    teamai init https://github.com/your-org/your-repo
    ```
-   `init` detects the Git host, signs you in if needed, registers you as a member, installs a session-start hook in the AI tools it finds, and pulls.
+   `init` detects the Git host, signs you in if needed, registers you as a member, and installs a session-start hook in the AI tools it finds. It does not copy the team's resources: they arrive when a tool starts a session, or when you run `teamai pull`.
    Pass your own repo here. If you omit it, init reads the repo from the `TEAMAI_REPO_URL` environment variable, or asks you for the URL at the terminal. Omitting `--agent` sets up `claude` and `opencode`.
 3. Check it.
    ```bash

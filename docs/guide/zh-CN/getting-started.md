@@ -22,7 +22,7 @@
    cd /path/to/my-workspace
    teamai init https://github.com/your-org/your-repo
    ```
-   `init` 会识别 Git 平台、需要时让你登录、把你登记为成员、给找到的 AI 工具装上会话启动钩子，最后做一次 pull。
+   `init` 会识别 Git 平台、需要时让你登录、把你登记为成员、给找到的 AI 工具装上会话启动钩子。它不会复制团队资源：工具开始一次会话，或执行 `teamai pull` 后，资源才会到达。
    这里请显式传自己的仓库。省略仓库时，init 会读取环境变量 `TEAMAI_REPO_URL`，变量不存在时在终端提示你输入仓库 URL。省略 `--agent` 时会初始化 `claude` 与 `opencode`。
 3. 检查一下。
    ```bash
