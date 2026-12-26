@@ -63,3 +63,11 @@ teamwiki/
 .claude/
 .opencode/
 # <<< teamai tool dirs <<<
+
+# Keep project slash commands in version control
+!.claude/
+.claude/*
+!.claude/commands/
+.claude/commands/*
+!.claude/commands/sync-main.md
+!.claude/commands/install-local.md
