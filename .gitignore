@@ -46,3 +46,10 @@ docs/llm-wiki.md
 roadmap_jael.md
 validation/
 teamwiki/
+
+# >>> teamai tool dirs (managed by teamai) >>>
+.teamai/
+.worktree/
+.claude/
+.opencode/
+# <<< teamai tool dirs <<<
