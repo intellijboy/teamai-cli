@@ -301,7 +301,7 @@ export async function isTeamaiCopy(file: string, origin: CopyOrigin): Promise<bo
  * Where the file at `rel` in a copy of the skill `origin` names comes from: that path in the skill directory. Its
  * SKILL.md is also a version of the skill kept as one file (`origin.alternatives`), and `origin.renders` apply to it.
  */
-function skillFileOrigin(origin: CopyOrigin, rel: string): CopyOrigin {
+export function skillFileOrigin(origin: CopyOrigin, rel: string): CopyOrigin {
   const fileOrigin: CopyOrigin = { repoPath: origin.repoPath, pathspec: `${origin.pathspec}/${rel}` };
 
   if (rel !== SKILL_MD) return fileOrigin;

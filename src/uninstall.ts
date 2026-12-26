@@ -88,7 +88,7 @@ import { leftInstanceHookFiles } from './tool-instances.js';
 import { isCodexTool } from './utils/tool-names.js';
 import { describeOutsideSkillLink, readsCodexSharedSkills, readTeamSkills, skillOrigin } from './resources/skills.js';
 import { allowsSkillDirectory, describeSkillDirectoryBlock, findSkillDirectoryBlock } from './skill-directory.js';
-import { describeKeptDir, describeMembersDirLeft, isLink, keepsTrackedCopy, ownsSkillDir, teamaiSkillFiles } from './resources/delivered-copies.js';
+import { describeKeptDir, describeMembersDirLeft, isLink, isTeamaiCopy, keepsTrackedCopy, ownsSkillDir, skillFileOrigin, teamaiSkillFiles } from './resources/delivered-copies.js';
 import { generatedSkillAt } from './workflow/discovery/generated-marker.js';
 import { mayBeGeneratedSkill } from './workflow/discovery/workflow-skills.js';
 import { clearInstructionFile, resolveInstructionTargets } from './instruction-targets.js';
@@ -3233,7 +3233,12 @@ async function executeRemoval(
 
       if (isCliOwnedSkillName(name)) {
         const generatedStub = mayBeGeneratedSkill(name) ? name : undefined;
-        const result = await removeOwnedFiles(skillDir, await ownedSkillFiles(name), baseDir, { generatedStub });
+        const teamOrigin = name === 'teamai' ? skillOrigin(plan.teamRepoPath, name) : undefined;
+
+        const alsoOwned = teamOrigin === undefined ? undefined
+          : (file: string, relative: string) => isTeamaiCopy(file, skillFileOrigin(teamOrigin, relative));
+
+        const result = await removeOwnedFiles(skillDir, await ownedSkillFiles(name), baseDir, { generatedStub, alsoOwned });
 
         if (prunedWhole(result)) removedSkillDirs++;
         else if (result.skippedSymlink) linkedSkillDirs.push(skillDir);

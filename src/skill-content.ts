@@ -16,7 +16,7 @@ import type { TeamaiInit } from './config.js';
 //  matches the installed CLI version.
 //
 //  npm package
-//    skills/<name>/SKILL.md       deployed to agents (discovery stub)
+//    skills/<name>/SKILL.md       packaged for manual install and `teamai skill show`; never deployed
 //    skill-data/<name>/SKILL.md   never deployed, printed by `teamai skill get`
 //
 //  Output discipline, mirrored from agent-browser: skill content
@@ -277,7 +277,8 @@ export async function listServableSkills(roots: PackagedSkillRoots = packagedSki
 
 /**
  * Resolve a name or alias to a packaged skill. Servable content wins over the
- * deployed stub, which stays reachable by its exact name for debugging.
+ * packaged `skills/<name>/SKILL.md`, which stays reachable by its exact name
+ * for manual install and debugging.
  */
 async function resolvePackagedSkill(
   name: string,

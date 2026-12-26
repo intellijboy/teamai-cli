@@ -184,7 +184,12 @@ export async function removeOwnedFiles(
   dir: string,
   owned: OwnedSkillFiles,
   baseDir: string,
-  { backupDir, generatedStub }: { backupDir?: string; generatedStub?: string } = {},
+  { backupDir, generatedStub, alsoOwned }: {
+    backupDir?: string;
+    generatedStub?: string;
+    /** Extra ownership predicate for files proven teamai's by origin outside the packaged digests. */
+    alsoOwned?: (file: string, relative: string) => Promise<boolean>;
+  } = {},
 ): Promise<PruneResult> {
   const result: PruneResult = {
     skippedSymlink: false, foreign: 0, tracked: 0, unbackedUp: [], notRemoved: [], backedUp: 0,
@@ -221,7 +226,8 @@ export async function removeOwnedFiles(
 
     try {
       // A link cannot prove ownership of the bytes read through it.
-      if (!(await fs.promises.lstat(file)).isSymbolicLink() && await isOwnedFile(file, relative, owned, generatedStub)) proven.add(relative);
+      if (!(await fs.promises.lstat(file)).isSymbolicLink()
+        && (await isOwnedFile(file, relative, owned, generatedStub) || (alsoOwned !== undefined && await alsoOwned(file, relative)))) proven.add(relative);
     } catch (e) {
       // Unreadable, so unprovable: kept, and said so.
       result.notRemoved.push({ file, error: e instanceof Error ? e.message : String(e) });

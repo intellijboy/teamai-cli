@@ -18,6 +18,8 @@ GitHub 打不开时：
 请根据 https://skillhub.cn/install/skillhub.md，安装 @user_7be6e993/teamai，然后加载它。
 ```
 
+teamai skill 不会自动安装：`teamai pull` 和 `teamai init` 不会把它复制到工具的 skills 目录，并会移除旧版本或团队仓库留下的副本（你编辑过的除外）。请按上面的方式手动安装，或用 `teamai skill get core` 读取已安装 CLI 提供的内容。
+
 装好之后可以直接说：
 
 ```text
