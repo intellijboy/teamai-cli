@@ -1,6 +1,6 @@
 {
   "name": "teamai-cli",
-  "version": "0.24.0-beta.20261226",
+  "version": "0.24.0-beta.20261227",
   "description": "TeamAI — Make Every Team AI Native (skill sync + shared knowledge base, powered by Git)",
   "type": "module",
   "bin": {
@@ -47,7 +47,6 @@
     "test:windows": "vitest run --config vitest.windows.config.ts",
     "pretest:e2e": "npm run build",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
-    "test:windows": "vitest run --config vitest.windows.config.ts",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit && tsc -p oxlint-plugin-teamai",
