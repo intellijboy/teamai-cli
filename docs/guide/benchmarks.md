@@ -542,7 +542,7 @@ start     HEAD         proposal
 | "Same, but ask me at optional approvals" | You |
 | "Same, but answer optional approvals automatically" | teamai answers yes |
 
-The approval is optional because the pull request is reviewed anyway: a wrong task costs a review, not a broken suite. Nothing offers this workflow on its own; ask for it, or let the generated `teamai-session-to-task` skill point your agent at it. A team file `workflows/teamai-session-to-task.yaml` replaces it, and describe still fills the inputs it keeps by name, as strings.
+The approval is optional because the pull request is reviewed anyway: a wrong task costs a review, not a broken suite. Nothing offers this workflow on its own; ask for it, or have your agent run `teamai workflow start --describe teamai-session-to-task --driver skill`. A team file `workflows/teamai-session-to-task.yaml` replaces it, and describe still fills the inputs it keeps by name, as strings.
 
 A task is proposed on a branch of its own, named for its suite and id, so asking again goes on where the first run left off:
 

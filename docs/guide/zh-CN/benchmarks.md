@@ -542,7 +542,7 @@ start     HEAD         proposal
 | “Same, but ask me at optional approvals” | 你 |
 | “Same, but answer optional approvals automatically” | teamai 回答 yes |
 
-这个审批是可选的，因为拉取请求无论如何都会被评审：错误的任务只多花一次评审，不会弄坏套件。没有任何东西会主动提供这个工作流；你可以直接要求，或由生成的 `teamai-session-to-task` skill 把 agent 指向它。团队文件 `workflows/teamai-session-to-task.yaml` 会取代它，describe 仍按名称为它保留的字符串输入填值。
+这个审批是可选的，因为拉取请求无论如何都会被评审：错误的任务只多花一次评审，不会弄坏套件。没有任何东西会主动提供这个工作流；你可以直接要求，或让 agent 运行 `teamai workflow start --describe teamai-session-to-task --driver skill`。团队文件 `workflows/teamai-session-to-task.yaml` 会取代它，describe 仍按名称为它保留的字符串输入填值。
 
 任务在自己的分支上提议，分支名取自它的套件和 id，所以再次提出时会接着第一次运行继续：
 

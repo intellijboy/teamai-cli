@@ -400,7 +400,7 @@ $ teamai score --session 7c1e… --scorer review-quality          # in your own 
 $ teamai score --session 7c1e… --source codex --scorer review-quality --push
 ```
 
-To score the session you are in, ask its agent ("score this session with review-quality"). It runs [`/teamai-share-session`](workflow.md#teamai-share-learnings-and-teamai-share-session), whose `teamai-score` step judges the session in a background judge or a fresh subagent, never in the agent's own context. `teamai score` run by the agent answers `invoke_denied`.
+To score the session you are in, ask its agent ("score this session with review-quality"). It starts the [`teamai-share-session` workflow](workflow.md#teamai-share-learnings-and-teamai-share-session), whose `teamai-score` step judges the session in a background judge or a fresh subagent, never in the agent's own context. `teamai score` run by the agent answers `invoke_denied`.
 
 Pass `--session <id>`: scoring never guesses the session. `--source` takes the platform names of `teamai session migrate --source`. Leave it out when the session's captures name one platform. The judge reads the redacted session with its subagents' transcripts, and sampling does not apply. Its `evidence.json` lists `skills`: `available`, the team skills the captures show teamai delivered, each with its skills `namespace` (`namespaceUnknown` when two identical copies cannot be told apart) and its `description` (left out when the frontmatter does not parse), and `used`. A session captured by an older release has the `skills_unknown` gap instead.
 
@@ -439,7 +439,7 @@ A hand label is the person's. Run by an agent, the command answers `invoke_denie
 
 ```console
 $ teamai score --session 7c1e… --scorer review-quality --label good       # in the agent's shell
-{"error":{"code":"invoke_denied","message":"Workflow \"teamai-score\" has invoke: deny, so no coding agent starts it, with any driver, and this command runs inside an agent session (CLAUDE_CODE_SESSION_ID is set). The person runs teamai score --session 7c1e… --source claude-code --scorer review-quality --label good in their own terminal, and the agent judges this session with /teamai-share-session."}}
+{"error":{"code":"invoke_denied","message":"Workflow \"teamai-score\" has invoke: deny, so no coding agent starts it, with any driver, and this command runs inside an agent session (CLAUDE_CODE_SESSION_ID is set). The person runs teamai score --session 7c1e… --source claude-code --scorer review-quality --label good in their own terminal, and the agent judges this session by starting the teamai-share-session workflow."}}
 ```
 
 `--label` takes one `--scorer`, a name `teamai pull` cached, and is checked before any run starts. `teamai-score` then skips the stages and the judge. The label's `score` and pass come from the scorer, as for a judge's label, and it has no reasoning file. It is stored and published as a judge's label is, with `judge: { kind: "human" }`. A hand label and a judge's label of the same session are kept side by side: rescoring with the judge never replaces a hand label. When several members label one session by hand, the newest hand label is the one counted.
@@ -527,7 +527,7 @@ Before you push a new or edited scorer, try it on a session from your checkout o
 
 The file's label is never stored, so the command takes no `--push`, `--run` takes scorer names only, and a scorer name beside a file is refused: score it in a command of its own. The output prints the label with its reasoning and `"stored": false`. Next to it, `stored` lists the newest label kept on this machine for that session and the scorer of the same name, one per rubric, so you see whether your edit changes the verdict. `control` is the file judged a second time, on the session's first prompt alone. When it passes, it carries a warning: the rubric passes a session where the agent did nothing, so it may not judge the work. It warns and never fails, since a rubric may judge the prompt by design.
 
-`teamai-try-scorer` is `invoke: deny`, so from an agent session the command answers `invoke_denied`. Ask the agent for `/teamai-new-scorer` instead. It writes the scorer with you, tries it the same way on the session you name, shows the verdict, and asks before it proposes `scorers/<name>.md` to the team as a pull request.
+`teamai-try-scorer` is `invoke: deny`, so from an agent session the command answers `invoke_denied`. Ask the agent to start the `teamai-new-scorer` workflow instead. It writes the scorer with you, tries it the same way on the session you name, shows the verdict, and asks before it proposes `scorers/<name>.md` to the team as a pull request.
 
 A workflow or a whole team branch is tried with `teamai pull --team-ref <branch>` ([distribution](distribution.md)).
 

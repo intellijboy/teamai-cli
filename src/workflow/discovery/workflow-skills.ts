@@ -21,8 +21,10 @@ import { readRegularFile } from '@teamai/shared/regular-file';
 /**
  * Every runnable `invoke: allow` or `ask` workflow, a cached team file or teamai's default, each with its alias only when
  * the alias starts it. The cache is what `start` resolves from, so no skill names a workflow that cannot start.
- * `teamai-share-learnings`, teamai's or a team copy of it under that name or alias, and any workflow that runs it, is left
- * out while `share` is withheld, since its learning step runs `share`.
+ * A workflow whose skill is named `teamai-*` (teamai's default, or a team file under a default's name with no alias) is
+ * left out: those skills are not written into a member's tool. `teamai-share-learnings`, teamai's or a team copy of it
+ * under that name or alias, and any workflow that runs it, is left out while `share` is withheld, since its learning
+ * step runs `share`.
  */
 async function advertisedWorkflows(teamConfig: TeamaiConfig, localConfig: LocalConfig): Promise<AdvertisedWorkflow[]> {
   const advertised: AdvertisedWorkflow[] = [];
@@ -41,7 +43,10 @@ async function advertisedWorkflows(teamConfig: TeamaiConfig, localConfig: LocalC
 
     // No skill for a workflow `start` refuses: a workflow it runs is missing, runs in a cycle, or does not take its inputs.
     if ('failed' in tree || (!sharing && Object.hasOwn(tree.workflows, DefaultWorkflows.SHARE_LEARNINGS))) continue;
-    const workflow: AdvertisedWorkflow = { name, description, invoke, source, skill: await skillName(name, alias) };
+    const skill = await skillName(name, alias);
+
+    if (skill.startsWith(DefaultWorkflows.PREFIX)) continue;
+    const workflow: AdvertisedWorkflow = { name, description, invoke, source, skill };
 
     if (alias !== undefined) workflow.alias = alias;
     advertised.push(workflow);

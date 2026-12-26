@@ -1116,7 +1116,9 @@ steps:
 
 ### 工作流 skill
 
-`teamai pull` 为每个 `invoke: allow` 或 `ask` 的工作流写入一个 skill。会话通过它找到工作流：skill 带有工作流的描述和别名，并引导 agent 读取 `teamai skill get workflow`，即已安装 CLI 提供的指令。它不带任何步骤、提示词或命令。在 Claude Code 和 CodeBuddy 中，`allow` 工作流的 skill 会预先批准它的 `workflow start` 命令。用户级安装的 pull 会把这些 skill 写入你的主目录，所有会话都能看到。在没有同名可运行工作流的项目中，`workflow start` 会启动用户级安装的那个工作流，该运行属于用户级安装。
+`teamai pull` 为每个 `invoke: allow` 或 `ask`、且 skill 名不以 `teamai-` 开头的团队工作流写入一个 skill。会话通过它找到工作流：skill 带有工作流的描述和别名，并引导 agent 读取 `teamai skill get workflow`，即已安装 CLI 提供的指令。它不带任何步骤、提示词或命令。在 Claude Code 和 CodeBuddy 中，`allow` 工作流的 skill 会预先批准它的 `workflow start` 命令。用户级安装的 pull 会把这些 skill 写入你的主目录，所有会话都能看到。在没有同名可运行工作流的项目中，`workflow start` 会启动用户级安装的那个工作流，该运行属于用户级安装。
+
+teamai 的[默认工作流](#默认工作流)不生成 skill：它们的 skill 会叫 `teamai-<name>`。团队用同名文件替换默认工作流时，只要没设置别名，也不生成 skill；设置别名后 skill 名为 `workflow-<alias>`。这些工作流仍保留定义、`invoke` 和命令行入口；agent 用 `teamai list workflows` 或运行它的命令找到它们。之前版本留下的已生成 `teamai-*` skill 会被 pull 清理，除非你编辑过它。
 
 skill 以人们对工作流的称呼命名：
 
@@ -1124,13 +1126,12 @@ skill 以人们对工作流的称呼命名：
 |---|---|
 | `name: session-change`，`alias: session-fix` | `/workflow-session-fix` |
 | `name: release-notes`，没有别名 | `/workflow-release-notes` |
-| teamai 的[默认工作流](#默认工作流) `teamai-share-session` | `/teamai-share-session` |
-| 你的 `workflows/teamai-share-session.yaml`，没有别名 | `/teamai-share-session` |
+| 你的 `workflows/teamai-share-session.yaml`，没有别名 | 无 |
 | 你的 `workflows/teamai-share-session.yaml`，带 `alias: wrap-up` | `/workflow-wrap-up` |
 
-冲突的别名（`alias_conflict`）不指向任何工作流，所以在冲突解决之前，它的 skill 回到 `workflow-<name>`，默认工作流则回到它自己的名字，例如 `teamai-share-session`。
+冲突的别名（`alias_conflict`）不指向任何工作流，所以在冲突解决之前，它的 skill 回到 `workflow-<name>`；如果这个名字以 `teamai-` 开头，则不生成 skill。
 
-请修改工作流，而不是 skill。工作流变化时，pull 会重写未改动过的 skill；别名变化时重命名它；工作流被删除或改为 `deny` 时，pull 会删除它。被你编辑过的 skill 会保留，并给出警告。没有生成标记的同名团队或成员 skill 会取代它，`teamai doctor` 会列出这种情况。`teamai push` 从不发布生成的 skill。`push --skill` 拒绝生成的 skill，也拒绝 CLI 自有的 skill，如 `teamai`。在项目中，pull 会把生成的 skill 列入 `.git/info/exclude`。
+请修改工作流，而不是 skill。工作流变化时，pull 会重写未改动过的 skill；别名变化时重命名它；工作流被删除、改为 `deny`，或它的 skill 名会以 `teamai-` 开头时，pull 会删除它。被你编辑过的 skill 会保留，并给出警告。没有生成标记的同名团队或成员 skill 会取代它，`teamai doctor` 会列出这种情况。`teamai push` 从不发布生成的 skill。`push --skill` 拒绝生成的 skill，也拒绝 CLI 自有的 skill，如 `teamai`。在项目中，pull 会把生成的 skill 列入 `.git/info/exclude`。
 
 self 模式下，工作流 worktree 中的团队文件是已提交的版本。会话要在 worktree 中运行某个工作流前，先提交该工作流，否则那里没有它的 skill。
 
@@ -1198,30 +1199,30 @@ agent 从不启动 `deny` 工作流。在有人值守的会话中，describe 回
 
 ## 默认工作流
 
-teamai 自带一些工作流，团队不用自己编写就能使用：
+teamai 自带一些工作流，团队不用自己编写就能使用。它们都不生成 skill：名字以 `teamai-` 开头。agent 用 `teamai list workflows` 或启动它的命令找到它们；团队的同名文件会替换它，其 skill 按上面的规则处理。
 
-| 工作流 | 作用 | 它的 skill 何时出现 |
+| 工作流 | 作用 | Invoke |
 |---|---|---|
-| `teamai-share-learnings` | 把会话学到的东西分享为团队经验（一条或多条），然后运行 `teamai-share-session` | [recall](knowledge.md) 开启且来源可写时，因为它的第一步运行 `teamai skill get share`；团队的同名副本也一样 |
-| `teamai-share-session` | 发布会话的转录（已脱敏），并用团队的评分器给它评分 | 始终 |
-| `teamai-share-learnings-from-sessions` | 逐个询问本机在 `within` 时间内结束的各工具会话，然后对本人选中的每个会话运行 `teamai-share-learnings`，`publish: false`。输入：`within`（默认 `7d`） | `teamai-share-learnings` 有 skill 时才有，因为它运行 `teamai-share-learnings`：`invoke: ask`，本人同意后 agent 才启动它 |
-| `teamai-score` | 用团队的[评分器](scorers.md#teamai-score-工作流)给一个工作流 pass 或会话打标签。由 [`teamai score`](scorers.md#按需评分) 和 `teamai-share-session` 启动 | 从不：`invoke: deny`，任何 agent 会话都不能启动它 |
-| `teamai-try-scorer` | 通过 `store: false` 的 `teamai-score`，用评分器文件评判一个会话和只含其第一条提示的会话，不保存任何标签。由 [`teamai score --scorer <file>`](scorers.md#试用评分器文件) 启动。私有 | 从不：`invoke: deny` |
-| `teamai-new-scorer` | 与用户一起编写评分器，用 `teamai-try-scorer` 试用，再从[团队工作区](#团队工作区)把 `scorers/<name>.md` 作为拉取请求提交给团队。输入：`session`、`source` | 始终：`invoke: ask`，agent 在用户同意后启动它 |
-| `teamai-draft-learning-updates` | 为团队经常召回却很少采用的每个 doc、rule 和 skill 起草更新，写成它旁边的 `<entry>.draft.md`，由 [`teamai recall maintenance --update-quality`](knowledge.md#知识库维护) 启动。输入：`knowledge_root`，存放这些条目的 checkout，草稿写在其中。它的 `params.yaml` 决定起草哪些条目。私有 | 从不按名称启动：`invoke: deny`。该命令在 agent 会话中也能运行它 |
-| `teamai-promote-learning` | 把一条经验晋升为 skill、rule 或 doc：AI 选择类别（`--category` 给出时除外）并改写经验，结果推送到评审分支，并附带说明类别和理由的拉取请求，由 [`teamai recall promote <learning-id>`](knowledge.md#知识库维护) 启动。输入：`learning`、`category`（`''` 表示由 AI 选择）。它的 `params.yaml` 决定接受哪些经验。私有 | 始终：`invoke: ask`，agent 在用户同意后启动它 |
-| `teamai-codebase-deep-enrich` | 为项目的组件写设计文档（一次五个，除非它的 `params.yaml` 设置了 `concurrency`），然后写架构总览和图谱文档；设了 `publish` 时，把它们提交并推送到存放 `wiki_root` 的团队仓库，由 [`teamai codebase --deep-enrich`](knowledge.md#代码知识图谱) 启动。输入：`wiki_root`、`project`、`max_modules`（`0` 表示全部）、`concurrency`、`publish`（默认 `false`）。私有 | 从不按名称启动：`invoke: deny`。该命令在 agent 会话中也能运行它 |
-| `teamai-codebase-enrich` | 询问刚提取的代码库每个模块做什么、整体属于哪个业务域，并在它的 evidence 旁写入 `_manifest.json` 和 `_domains.json`。输入：`wiki_root`、`project`。私有 | 从不：`invoke: deny` |
-| `teamai-import-from-repo` | 把仓库或本地 checkout 导入 teamwiki：逐个提取，对它运行 `teamai-codebase-enrich` 和 `teamai-codebase-deep-enrich`，发布它，最后只重建并发布一次索引，由 [`teamai import --dir`、`--from-repo`、`--from-repo-list` 和 `--from-org`](knowledge.md#代码知识图谱) 启动。输入：`wiki_root`、`mode`、`items`、`settings`、`skipped`、`concurrency`。私有 | 从不按名称启动：`invoke: deny`。该命令在 agent 会话中也能运行它 |
-| `teamai-import-rules` | 导入本机每个 AI 工具规则目录里的规则：对它们运行 `teamai-import-learnings`，然后提交并推送写出的文件，由 [`teamai import --from-tools`](knowledge.md#导入规则和-iwiki-页面) 启动。输入：`dir`、`by_type`、`all`。私有 | 从不按名称启动：`invoke: deny`。该命令在 agent 会话中也能运行它 |
-| `teamai-import-from-iwiki` | 导入 iWiki 空间或页面：对页面运行 `teamai-import-learnings`，发布写出的文件；`dual` 时再请 AI 生成 `docs/team-codebase/external-knowledge.md` 的业务接口、外部知识源和术语表章节，由 [`teamai import --from-iwiki`](knowledge.md#导入规则和-iwiki-页面) 启动。输入：`source`、`dir`、`by_type`、`all`、`dual`、`sections_dir`、`review_dir`、`require_review`。私有 | 从不按名称启动：`invoke: deny`。该命令在 agent 会话中也能运行它 |
-| `teamai-ci-extract-mr` | 通过 `teamai-import-from-mr` 为一个已合入的 MR 或 PR 起草 learning，然后评论到 MR 上、写进团队仓库的 `learnings/` 并更新合入后 checkout 的 teamwiki，或两者都做，由 [`teamai ci extract-mr`](knowledge.md#ci-集成) 启动，不需要 `teamai init`。输入：`url`、`mode`、`team_repo`、`comment_marker`、`individual_comments`、`output`、`discussions`、`language`、`dry_run`。私有 | 从不按名称启动：`invoke: deny`。该命令在 agent 会话中也能运行它 |
-| `teamai-import-from-mr` | 把已合入的 MR 或 PR 提炼为经验：你的 AI 工具为每个 MR 起草一条，由用户逐条接受、编辑或跳过，接受的经验按 `teamai contribute` 的方式发布，并更新每个仓库的 teamwiki，由 [`teamai import --from-mr`](knowledge.md#代码知识图谱) 启动。MR 提示会推荐它。输入：`mrs`、`all`、`publish`、`dir`、`output`、`discussions`、`language`。私有 | 始终：`invoke: ask`，agent 在用户同意后启动它 |
-| `teamai-import-learnings` | 把文件分为 rule、doc 或 learning（一次三个），跳过个人内容，逐条请人 accept、edit 或 skip，再把接受的条目按类型写出。它既不提交也不推送。输入：`candidates`、`dir`、`by_type`、`all`。私有 | 从不：`invoke: deny` |
-| `teamai-benchmark` | 通过 `teamai benchmark run` 运行 [benchmark suite](benchmarks.md#benchmark-工作流) | 始终 |
-| `teamai-self-improvement` | 根据评分器反复判定的失败修改团队资源，每个失败加一个回归任务，作为一个由下次运行更新的拉取请求，通过 [`teamai self-improvement run`](self-improvement.md) 运行。输入：`scorer`、`suite` | 始终 |
-| `teamai-session-to-task` | 把会话完成的工作（如修 bug 或加功能）变成 [benchmark 任务](benchmarks.md#把会话变成任务)，从[团队工作区](#团队工作区)作为拉取请求提议给团队。输入：`session`、`source`、`suite`、`start`、`solution`，以及队友推送的会话所用的 `team_session` 和 `author`（默认为空） | 始终 |
-| `teamai-sessions-to-tasks` | [从过去的会话构建套件](benchmarks.md#从过去的会话构建套件)：列出套件可以从中取任务的已结束会话，由 AI 按大小挑出有代表性的会话，再对每个选中的会话逐个运行 `teamai-session-to-task`。输入：`suite`、`count`、`sizes`（默认 `S=40,3 M=200,10 L=800,30`） | 始终：`invoke: ask`，本人同意后 agent 才启动它 |
+| `teamai-share-learnings` | 把会话学到的东西分享为团队经验（一条或多条），然后运行 `teamai-share-session` | `invoke: ask`；它的第一步运行 `teamai skill get share`，需要 recall 开启且来源可写 |
+| `teamai-share-session` | 发布会话的转录（已脱敏），并用团队的评分器给它评分 | `invoke: ask`，本人同意后 agent 才启动它 |
+| `teamai-share-learnings-from-sessions` | 逐个询问本机在 `within` 时间内结束的各工具会话，然后对本人选中的每个会话运行 `teamai-share-learnings`，`publish: false`。输入：`within`（默认 `7d`） | `invoke: ask`，本人同意后 agent 才启动它 |
+| `teamai-score` | 用团队的[评分器](scorers.md#teamai-score-工作流)给一个工作流 pass 或会话打标签。由 [`teamai score`](scorers.md#按需评分) 和 `teamai-share-session` 启动 | `invoke: deny`，任何 agent 会话都不能启动它 |
+| `teamai-try-scorer` | 通过 `store: false` 的 `teamai-score`，用评分器文件评判一个会话和只含其第一条提示的会话，不保存任何标签。由 [`teamai score --scorer <file>`](scorers.md#试用评分器文件) 启动。私有 | `invoke: deny` |
+| `teamai-new-scorer` | 与用户一起编写评分器，用 `teamai-try-scorer` 试用，再从[团队工作区](#团队工作区)把 `scorers/<name>.md` 作为拉取请求提交给团队。输入：`session`、`source` | `invoke: ask`，本人同意后 agent 才启动它 |
+| `teamai-draft-learning-updates` | 为团队经常召回却很少采用的每个 doc、rule 和 skill 起草更新，写成它旁边的 `<entry>.draft.md`，由 [`teamai recall maintenance --update-quality`](knowledge.md#知识库维护) 启动。输入：`knowledge_root`，存放这些条目的 checkout，草稿写在其中。它的 `params.yaml` 决定起草哪些条目。私有 | `invoke: deny`；该命令在 agent 会话中也能运行它 |
+| `teamai-promote-learning` | 把一条经验晋升为 skill、rule 或 doc：AI 选择类别（`--category` 给出时除外）并改写经验，结果推送到评审分支，并附带说明类别和理由的拉取请求，由 [`teamai recall promote <learning-id>`](knowledge.md#知识库维护) 启动。输入：`learning`、`category`（`''` 表示由 AI 选择）。它的 `params.yaml` 决定接受哪些经验。私有 | `invoke: ask`，本人同意后 agent 才启动它 |
+| `teamai-codebase-deep-enrich` | 为项目的组件写设计文档（一次五个，除非它的 `params.yaml` 设置了 `concurrency`），然后写架构总览和图谱文档；设了 `publish` 时，把它们提交并推送到存放 `wiki_root` 的团队仓库，由 [`teamai codebase --deep-enrich`](knowledge.md#代码知识图谱) 启动。输入：`wiki_root`、`project`、`max_modules`（`0` 表示全部）、`concurrency`、`publish`（默认 `false`）。私有 | `invoke: deny`；该命令在 agent 会话中也能运行它 |
+| `teamai-codebase-enrich` | 询问刚提取的代码库每个模块做什么、整体属于哪个业务域，并在它的 evidence 旁写入 `_manifest.json` 和 `_domains.json`。输入：`wiki_root`、`project`。私有 | `invoke: deny` |
+| `teamai-import-from-repo` | 把仓库或本地 checkout 导入 teamwiki：逐个提取，对它运行 `teamai-codebase-enrich` 和 `teamai-codebase-deep-enrich`，发布它，最后只重建并发布一次索引，由 [`teamai import --dir`、`--from-repo`、`--from-repo-list` 和 `--from-org`](knowledge.md#代码知识图谱) 启动。输入：`wiki_root`、`mode`、`items`、`settings`、`skipped`、`concurrency`。私有 | `invoke: deny`；该命令在 agent 会话中也能运行它 |
+| `teamai-import-rules` | 导入本机每个 AI 工具规则目录里的规则：对它们运行 `teamai-import-learnings`，然后提交并推送写出的文件，由 [`teamai import --from-tools`](knowledge.md#导入规则和-iwiki-页面) 启动。输入：`dir`、`by_type`、`all`。私有 | `invoke: deny`；该命令在 agent 会话中也能运行它 |
+| `teamai-import-from-iwiki` | 导入 iWiki 空间或页面：对页面运行 `teamai-import-learnings`，发布写出的文件；`dual` 时再请 AI 生成 `docs/team-codebase/external-knowledge.md` 的业务接口、外部知识源和术语表章节，由 [`teamai import --from-iwiki`](knowledge.md#导入规则和-iwiki-页面) 启动。输入：`source`、`dir`、`by_type`、`all`、`dual`、`sections_dir`、`review_dir`、`require_review`。私有 | `invoke: deny`；该命令在 agent 会话中也能运行它 |
+| `teamai-ci-extract-mr` | 通过 `teamai-import-from-mr` 为一个已合入的 MR 或 PR 起草 learning，然后评论到 MR 上、写进团队仓库的 `learnings/` 并更新合入后 checkout 的 teamwiki，或两者都做，由 [`teamai ci extract-mr`](knowledge.md#ci-集成) 启动，不需要 `teamai init`。输入：`url`、`mode`、`team_repo`、`comment_marker`、`individual_comments`、`output`、`discussions`、`language`、`dry_run`。私有 | `invoke: deny`；该命令在 agent 会话中也能运行它 |
+| `teamai-import-from-mr` | 把已合入的 MR 或 PR 提炼为经验：你的 AI 工具为每个 MR 起草一条，由用户逐条接受、编辑或跳过，接受的经验按 `teamai contribute` 的方式发布，并更新每个仓库的 teamwiki，由 [`teamai import --from-mr`](knowledge.md#代码知识图谱) 启动。MR 提示会推荐它。输入：`mrs`、`all`、`publish`、`dir`、`output`、`discussions`、`language`。私有 | `invoke: ask`，本人同意后 agent 才启动它 |
+| `teamai-import-learnings` | 把文件分为 rule、doc 或 learning（一次三个），跳过个人内容，逐条请人 accept、edit 或 skip，再把接受的条目按类型写出。它既不提交也不推送。输入：`candidates`、`dir`、`by_type`、`all`。私有 | `invoke: deny` |
+| `teamai-benchmark` | 通过 `teamai benchmark run` 运行 [benchmark suite](benchmarks.md#benchmark-工作流) | `invoke: deny` |
+| `teamai-self-improvement` | 根据评分器反复判定的失败修改团队资源，每个失败加一个回归任务，作为一个由下次运行更新的拉取请求，通过 [`teamai self-improvement run`](self-improvement.md) 运行。输入：`scorer`、`suite` | `invoke: deny` |
+| `teamai-session-to-task` | 把会话完成的工作（如修 bug 或加功能）变成 [benchmark 任务](benchmarks.md#把会话变成任务)，从[团队工作区](#团队工作区)作为拉取请求提议给团队。输入：`session`、`source`、`suite`、`start`、`solution`，以及队友推送的会话所用的 `team_session` 和 `author`（默认为空） | `invoke: ask`，本人同意后 agent 才启动它 |
+| `teamai-sessions-to-tasks` | [从过去的会话构建套件](benchmarks.md#从过去的会话构建套件)：列出套件可以从中取任务的已结束会话，由 AI 按大小挑出有代表性的会话，再对每个选中的会话逐个运行 `teamai-session-to-task`。输入：`suite`、`count`、`sizes`（默认 `S=40,3 M=200,10 L=800,30`） | `invoke: ask`，本人同意后 agent 才启动它 |
 
 大多数默认工作流是一个文件，即已安装包中的 `workflows/<name>.yaml`。有三个是[工作流文件夹](#工作流文件夹)，把要问 AI 工具的内容放在各自的文件里，并带一个说明输入、输出和相关设置的 `README.md`：
 
@@ -1256,7 +1257,7 @@ $ teamai list workflows
   wrap-up (teamai-share-session)  (team)
 ```
 
-同一个名字取第一个可运行的版本：项目的团队文件，其次用户级安装的团队文件，最后是 teamai 的默认工作流。项目从不运行用户作用域的 `teamai-score`（[原因](scorers.md#为团队替换它)）。别名是某个默认工作流名称的团队工作流也会取代它。默认工作流来自已安装的 teamai，从不写入团队仓库或工作流缓存；它和 `invoke` 相同的团队工作流一样会生成[工作流 skill](#工作流-skill)。团队文件没有可运行版本时，默认工作流继续生效，pull 会说明：
+同一个名字取第一个可运行的版本：项目的团队文件，其次用户级安装的团队文件，最后是 teamai 的默认工作流。项目从不运行用户作用域的 `teamai-score`（[原因](scorers.md#为团队替换它)）。别名是某个默认工作流名称的团队工作流也会取代它。默认工作流来自已安装的 teamai，从不写入团队仓库或工作流缓存；它本身不生成[工作流 skill](#工作流-skill)，团队同名文件设置别名时按该别名生成 skill。团队文件没有可运行版本时，默认工作流继续生效，pull 会说明：
 
 ```text
 ⚠ [workflows] workflows/teamai-share-session.yaml has no runnable version, so teamai's default teamai-share-session stays in effect
@@ -1369,7 +1370,7 @@ person  add style
 agent   starts with "scorers":["style"] → score: a fresh subagent judges style, best-effort
 
 # 团队关闭了 recall
-pull    writes /teamai-share-session only: teamai-share-learnings would send the agent to a share skill that says no
+pull    writes no default workflow skill: the session starts teamai-share-session by name
 person  close this session
 agent   proposes teamai-share-session: publish and score, no learnings
 ```
@@ -1506,7 +1507,7 @@ $ teamai list workflows
   wrap-up (teamai-share-learnings)  (team)
 ```
 
-会话现在找到的是 `/workflow-wrap-up`，而不是 `/teamai-share-learnings`。
+会话现在找到的是 `/workflow-wrap-up`；默认工作流本身不生成 skill。
 
 只分享经验，每次都由本人批准，从不发布或评分：
 

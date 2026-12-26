@@ -400,7 +400,7 @@ $ teamai score --session 7c1e… --scorer review-quality          # 在你自己
 $ teamai score --session 7c1e… --source codex --scorer review-quality --push
 ```
 
-要为当前所在的会话评分，请让它的 agent 来做（“用 review-quality 给这个会话评分”）。agent 会运行 [`/teamai-share-session`](workflow.md#teamai-share-learnings-和-teamai-share-session)，由它的 `teamai-score` 步骤在后台评审者或新的子 agent 中评审该会话，从不在 agent 自己的上下文中评审。agent 运行 `teamai score` 会得到 `invoke_denied`。
+要为当前所在的会话评分，请让它的 agent 来做（“用 review-quality 给这个会话评分”）。agent 会启动 [`teamai-share-session` 工作流](workflow.md#teamai-share-learnings-和-teamai-share-session)，由它的 `teamai-score` 步骤在后台评审者或新的子 agent 中评审该会话，从不在 agent 自己的上下文中评审。agent 运行 `teamai score` 会得到 `invoke_denied`。
 
 传入 `--session <id>`：评分从不猜测会话。`--source` 使用 `teamai session migrate --source` 的平台名。会话的捕获记录只指向一个平台时，可以省略。评审者读取脱敏后的会话及其子 agent 的记录，不应用抽样。它的 `evidence.json` 列出 `skills`：`available` 是捕获记录显示 teamai 交付的团队 skill，每项带 skills `namespace`（两个相同副本无法区分时为 `namespaceUnknown`）和 `description`（frontmatter 无法解析时省略）；以及 `used`。旧版本捕获的会话改为带 `skills_unknown` gap。
 
@@ -439,7 +439,7 @@ $ teamai score --session 7c1e… --scorer review-quality --label flaky
 
 ```console
 $ teamai score --session 7c1e… --scorer review-quality --label good       # 在 agent 的 shell 里
-{"error":{"code":"invoke_denied","message":"Workflow \"teamai-score\" has invoke: deny, so no coding agent starts it, with any driver, and this command runs inside an agent session (CLAUDE_CODE_SESSION_ID is set). The person runs teamai score --session 7c1e… --source claude-code --scorer review-quality --label good in their own terminal, and the agent judges this session with /teamai-share-session."}}
+{"error":{"code":"invoke_denied","message":"Workflow \"teamai-score\" has invoke: deny, so no coding agent starts it, with any driver, and this command runs inside an agent session (CLAUDE_CODE_SESSION_ID is set). The person runs teamai score --session 7c1e… --source claude-code --scorer review-quality --label good in their own terminal, and the agent judges this session by starting the teamai-share-session workflow."}}
 ```
 
 `--label` 只接受一个 `--scorer`，且必须是 `teamai pull` 缓存的评分器名，在任何运行开始前检查。之后 `teamai-score` 跳过各阶段和评审者。标签的 `score` 和是否通过来自评分器，与评审者的标签相同，没有推理文件。它与评审者的标签一样存储和发布，`judge` 为 `{ kind: "human" }`。同一会话的手动标签和评审者标签并存：用评审者重新评分不会替换手动标签。多个成员手动标注同一会话时，只计入最新的那个手动标签。
@@ -527,7 +527,7 @@ $ teamai score --session 7c1e… --scorer ./scorers/review-quality.md
 
 文件的标签从不保存，因此该命令不接受 `--push`，`--run` 也只接受评分器名称，与文件一起给出的评分器名称会被拒绝：请用单独的命令评判它。输出给出标签及其理由，并带 `"stored": false`。旁边的 `stored` 列出本机为该会话和同名评分器保存的最新标签，每个评分标准一条，便于看出修改是否改变了结论。`control` 是用同一文件只对会话的第一条提示再评审一次的结果。它通过时会附带警告：该评分标准会让 agent 什么都没做的会话通过，可能并未评判 agent 的工作。它只警告、从不失败，因为评分标准可能本就是评判提示本身。
 
-`teamai-try-scorer` 是 `invoke: deny`，所以在 agent 会话中该命令返回 `invoke_denied`。请让 agent 使用 `/teamai-new-scorer`：它和你一起编写评分器，以同样的方式在你指定的会话上试用，展示结论，并在把 `scorers/<name>.md` 作为合并请求提交给团队之前征得你的同意。
+`teamai-try-scorer` 是 `invoke: deny`，所以在 agent 会话中该命令返回 `invoke_denied`。请让 agent 启动 `teamai-new-scorer` 工作流：它和你一起编写评分器，以同样的方式在你指定的会话上试用，展示结论，并在把 `scorers/<name>.md` 作为合并请求提交给团队之前征得你的同意。
 
 工作流或整个团队分支用 `teamai pull --team-ref <branch>` 试用（[分发](distribution.md)）。
 

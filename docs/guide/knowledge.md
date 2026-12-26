@@ -29,7 +29,7 @@ The agent shows you what it proposes: share what the session taught, one learnin
 | Publishing the transcript, scrubbed | You, at the start: keep or change `publish`. Nobody asks again. An agent that starts the run with `--confirmed` can answer for you |
 | Scorers | Nobody asks again: they judge the scorers you confirmed at the start |
 
-Each session is offered this at most once. The reminder keeps its old text, "Consider running `/teamai share what this session taught me` … (or run `teamai skill get share`)", where `teamai-share-learnings` cannot run: in a session teamai launched (a workflow step or a judge), in a workflow worktree, in an unattended session, while the session drives a workflow run that is not done, and when the team's `workflows/teamai-share-learnings.yaml` sets `invoke: deny`. While recall is off there is no reminder, and pull writes no `teamai-share-learnings` skill; `/teamai-share-session` still publishes and scores the session.
+Each session is offered this at most once. The reminder keeps its old text, "Consider running `/teamai share what this session taught me` … (or run `teamai skill get share`)", where `teamai-share-learnings` cannot run: in a session teamai launched (a workflow step or a judge), in a workflow worktree, in an unattended session, while the session drives a workflow run that is not done, and when the team's `workflows/teamai-share-learnings.yaml` sets `invoke: deny`. While recall is off there is no reminder; `teamai-share-session` still publishes and scores the session, started with `teamai workflow start --describe teamai-share-session --driver skill`. Pull writes no skill for either default workflow.
 
 Or hand in a note yourself:
 

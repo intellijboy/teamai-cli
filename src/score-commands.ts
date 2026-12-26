@@ -290,7 +290,8 @@ function subjectWords(subject: Subject): string[] {
 
 /**
  * What an agent session runs in place of `start`, which it may not make: the person runs the same `teamai score` in
- * their own terminal, naming the subject in full, and the agent judges its own session with /teamai-share-session.
+ * their own terminal, naming the subject in full, and the agent judges its own session by starting the
+ * teamai-share-session workflow.
  */
 function insteadOf(start: ScoreStart, driver: string | undefined): string {
   const { subject } = start.named;
@@ -299,7 +300,7 @@ function insteadOf(start: ScoreStart, driver: string | undefined): string {
   words.push(...(start.label === undefined ? [] : ['--label', start.label]), ...(start.batch ? ['--batch'] : []), ...(driver === undefined ? [] : ['--driver', driver]), ...(start.push ? ['--push'] : []));
   const person = `The person runs ${words.map(shellWord).join(' ')} in their own terminal`;
 
-  return subject.kind === 'session' ? `${person}, and the agent judges this session with /teamai-share-session.` : `${person}.`;
+  return subject.kind === 'session' ? `${person}, and the agent judges this session by starting the teamai-share-session workflow.` : `${person}.`;
 }
 
 /**
@@ -352,7 +353,7 @@ async function startTry(start: TryStart, driver: string | undefined): Promise<vo
     scope: start.config,
     byDefault,
     startsAs: 'step-command',
-    instead: `The person runs ${words.map(shellWord).join(' ')} in their own terminal, and the agent drafts and tries a scorer with /teamai-new-scorer.`,
+    instead: `The person runs ${words.map(shellWord).join(' ')} in their own terminal, and the agent drafts and tries a scorer through the teamai-new-scorer workflow.`,
     answer: async (_config, _runId, driven) => {
       const tried = TriedSchema.safeParse(driven);
 

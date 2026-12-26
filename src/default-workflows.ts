@@ -26,7 +26,7 @@ import type { CachedWorkflow, ResolvedWorkflow, WorkflowDefinition, WorkflowDiag
 //  the other machine.
 //
 
-/** Every default's name starts with this, so its generated skill, named after it, is one prune and uninstall look at. */
+/** Every default's name starts with this. Pull generates no skill named `teamai-*`; prune and uninstall still look for old ones. */
 const PREFIX = 'teamai-';
 
 /** The default that shares what a session taught, then the session: the one the friction reminder offers. */
