@@ -12,9 +12,8 @@ A team keeps its agent resources in a team repo. `teamai pull` resolves each one
 
 ## Git
 
-- Default branch: `main`. Worktrees and PRs based on `origin/main`.
+- Default branch: `main`. PRs based on `origin/main`.
 - PR only to `Tencent/teamai-cli`. Before push, check `git log origin/main..HEAD`; rebase or cherry-pick if unrelated commits appear.
-- **Use a worktree**: call `EnterWorktree` before changing code. Do not edit the main working directory.
 
 ## Rules
 
@@ -45,7 +44,7 @@ Most code changes do not need a documentation change. Agents can read the code.
 
 ## Plans and work artifacts
 
-- Do not commit implementation plans, research notes, or agent scratch files. Keep temporary working material outside the worktree.
+- Do not commit implementation plans, research notes, or agent scratch files. Keep temporary working material outside the repository.
 - A merged PR is the implementation record. Close or update its tracking issue when the work lands; do not preserve a second checklist in the repository.
 
 ## Hit every surface
