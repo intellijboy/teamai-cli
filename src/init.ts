@@ -3179,8 +3179,6 @@ export async function init(options: GlobalOptions & {
 
   // Step 7: Inject built-in + team hooks into AI tools
   const reloadedTeamConfig = await loadTeamConfig(localPath, localConfig);
-  // Only a stub that actually landed is announced as ready in the IDE.
-  let stubDeployed = 0;
 
   if (reloadedTeamConfig) {
     const filterAgents = requestedAgents.length > 0 ? requestedAgents : undefined;
@@ -3208,18 +3206,13 @@ export async function init(options: GlobalOptions & {
     await runInitScript(localConfig, 'preInit', options.dryRun);
     await reconcileHooksForInit(reloadedTeamConfig, localConfig, filterAgents);
 
-    // Step 7.5: Deploy the built-in discovery stub immediately so the teamai
-    // skill is available in the IDE right after init, without waiting for the
-    // first pull. Its workflows are served by `teamai skill get`.
+    // Step 7.5: Remove copies of retired built-in skills an earlier release
+    // deployed, including the teamai skill. Nothing is installed into tools.
     try {
       const { deployBuiltinSkills } = await import('./builtin-skills.js');
-      stubDeployed = await deployBuiltinSkills(reloadedTeamConfig, localConfig);
-
-      if (stubDeployed > 0) {
-        log.debug(`Deployed ${stubDeployed} built-in skill(s)`);
-      }
+      await deployBuiltinSkills(reloadedTeamConfig, localConfig);
     } catch (e) {
-      log.warn(`The built-in teamai skill was not deployed: ${e instanceof Error ? e.message : String(e)}`);
+      log.debug(`Retired built-in skill cleanup skipped: ${e instanceof Error ? e.message : String(e)}`);
     }
 
     // After hooks. There is no closing pull; sync MCP here so a value the
@@ -3249,12 +3242,6 @@ export async function init(options: GlobalOptions & {
   }
 
   log.success('teamai initialized successfully!');
-
-  if (stubDeployed > 0) {
-    log.info('The built-in teamai skill is ready in your IDE; it loads its workflows with `teamai skill get`.');
-  } else {
-    log.warn('The built-in teamai skill was not deployed to any AI tool, so agents cannot find TeamAI yet. The reason is printed above or recorded in ~/.teamai/debug.log; the usual one is that none of the selected tools is installed. Run `teamai pull` once it is fixed.');
-  }
 
   log.info('Team skills, rules, env and docs are not copied during init. They sync on the next session start, or when you run `teamai pull`.');
   log.info('Run `teamai status` to check current config.');

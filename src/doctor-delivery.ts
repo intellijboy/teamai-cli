@@ -36,7 +36,7 @@ import { getsRulesFromExtension, ruleFormatForTool, ruleStemsForTool } from './r
 import { declaredSecretKeys } from './resources/secrets.js';
 import { isReservedTeamEnvKey } from './env-reserved.js';
 import { skillsGuardBase } from './skill-owned-files.js';
-import { findSkillDirectoryBlock, describeSkippedSkillDirectory } from './skill-directory.js';
+import { findSkillDirectoryBlock, describeSkillDirectoryBlock } from './skill-directory.js';
 
 /**
  * The checks that verify the payload rather than the plumbing: what each tool
@@ -471,7 +471,7 @@ export async function buildSkillDirChecks(ctx: DoctorContext): Promise<Check[]> 
   };
 
   const moved = (await Promise.all(located.map(({ tool, where }) => unmoved(tool, where)))).includes(false);
-  const holds = moved ? await moveHolds(ctx, located) : { members: new Map<string, string[]>(), workspaceHeld: [] };
+  const holds = moved ? await moveHolds(ctx) : { members: new Map<string, string[]>(), workspaceHeld: [] };
   const checks: Check[] = [];
 
   for (const { tool, own, where, unread } of located) {
@@ -479,10 +479,9 @@ export async function buildSkillDirChecks(ctx: DoctorContext): Promise<Check[]> 
 
     for (const { path: dir } of writesOf(where)) {
       const base = await skillsGuardBase(resolveBaseDir(ctx.localConfig), dir);
-      // The built-in teamai skill is always owed, even without team skills.
-      const block = await findSkillDirectoryBlock(base, path.join(dir, 'teamai'), { keepSkillLink: true });
+      const block = await findSkillDirectoryBlock(base, path.join(dir, '.teamai'), { keepSkillLink: false });
 
-      if (block) blocks.push(describeSkippedSkillDirectory('teamai', tool, block));
+      if (block) blocks.push(`${tool} skills directory is unusable: ${describeSkillDirectoryBlock(block)}`);
     }
 
     checks.push({
@@ -537,16 +536,9 @@ async function moveFix({ tool, own, writes, wrote, members, workspaceHeld }: {
       + (members.length > 0 ? members.join(' ') : 'Run `teamai pull` to sync them there.');
   }
 
-  const { BUILTIN_SKILL_NAMES } = await import('./cli-skill-names.js');
   const reasons = [...members];
 
   if (workspaceHeld.length > 0) reasons.push(`This workspace holds back ${workspaceHeld.join(', ')}: its members deliver different copies. Make the copies equal in the team repo, or rename one.`);
-
-  for (const name of BUILTIN_SKILL_NAMES) {
-    const deployed = await Promise.all(writes.map((dir) => pathExists(path.join(dir, name, 'SKILL.md'))));
-
-    if (!deployed.includes(true)) reasons.push(`The built-in ${name} skill is not there: \`teamai pull\` says why it could not deploy it.`);
-  }
 
   return `${tool} takes skills from ${own}, but the last pull could not deliver every skill there, so it kept teamai's copies in ${earlier.join(', ')}. `
     + (reasons.length > 0 ? reasons.join(' ') : 'Run `teamai pull`: it says what holds them back.');
@@ -554,25 +546,13 @@ async function moveFix({ tool, own, writes, wrote, members, workspaceHeld }: {
 
 /**
  * What holds skills back where each tool takes them now: pull's line for each
- * file of the member's own where a team or built-in skill goes, by tool, and
- * the skills this workspace holds back (#913).
+ * file of the member's own where a team skill goes, by tool, and the skills
+ * this workspace holds back (#913).
  */
 async function moveHolds(
   ctx: DoctorContext,
-  located: readonly { readonly tool: string; readonly where: Location<'skills'> }[],
 ): Promise<{ readonly members: Map<string, string[]>; readonly workspaceHeld: readonly string[] }> {
   const members = new Map<string, string[]>();
-  const [{ keptStubLine }, { BUILTIN_SKILL_NAMES }] = await Promise.all([import('./builtin-skills.js'), import('./cli-skill-names.js')]);
-
-  for (const { tool, where } of located) {
-    for (const dir of writesOf(where).map((place) => place.path)) {
-      for (const name of BUILTIN_SKILL_NAMES) {
-        const kept = await keptStubLine(path.join(dir, name), name);
-
-        if (kept !== null) linesFor(members, tool).push(kept);
-      }
-    }
-  }
 
   const { localConfig, teamConfig } = ctx;
 

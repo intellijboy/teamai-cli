@@ -1,8 +1,9 @@
 // The skill names the CLI itself ships or once shipped, which are never a member's own skill to push or keep.
 
 /**
- * Names of CLI built-in skills. Used by push to exclude them from team repo
- * push, by pull cleanup, and by uninstall.
+ * Names of CLI built-in skills. No longer deployed; pull, init, recall toggle and
+ * uninstall clean up copies earlier releases and team repos left. Push refuses
+ * these names.
  */
 export const BUILTIN_SKILL_NAMES = new Set(['teamai']);
 

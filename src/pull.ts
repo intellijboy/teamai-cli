@@ -1071,12 +1071,11 @@ async function removeRecallFilesQuietly(teamConfig: TeamaiConfig, localConfig: L
 }
 
 /**
- * The stub is the agent's only way into TeamAI, so a failure to deploy it is
- * not silent. A SessionStart pull runs detached with its output discarded, so
- * debug.log keeps the record.
+ * A detached SessionStart pull discards its output, so debug.log keeps the
+ * record of a cleanup fault.
  */
-function warnStubNotDeployed(scopeLabel: string, cause: unknown): void {
-  const message = `[${scopeLabel}] The built-in teamai skill was not deployed: ${cause instanceof Error ? cause.message : String(cause)}`;
+function warnBuiltinCleanupFailed(scopeLabel: string, cause: unknown): void {
+  const message = `[${scopeLabel}] Retired built-in skill cleanup failed: ${cause instanceof Error ? cause.message : String(cause)}`;
   log.warn(message);
   log.persist(message);
 }
@@ -2456,7 +2455,7 @@ async function pullForScope(
             const { deployBuiltinSkills } = await import('./builtin-skills.js');
             await deployBuiltinSkills(freshConfig, localConfig, { recorder });
           } catch (e) {
-            warnStubNotDeployed(scopeLabel, e);
+            warnBuiltinCleanupFailed(scopeLabel, e);
           }
 
           // Refresh the managed instruction blocks as well. A CLI upgrade may
@@ -3064,6 +3063,7 @@ async function pullForScope(
       const localDirs = await listDirs(skillsDir);
 
       for (const dir of localDirs) {
+        // Copies of built-in names are cleaned by Step 4's built-in cleanup, which judges them by file ownership.
         if (BUILTIN_SKILL_NAMES.has(dir)) continue;
 
         if (desiredSkillNames.has(dir)) continue;
@@ -3162,25 +3162,18 @@ async function pullForScope(
   instructions?.set(localConfig, delivery);
 
   if (await checkoutRemoved()) return;
-  // Step 4: Deploy CLI built-in skills
-  // What they write is delivered too (#915); a deployment that failed says so.
-  // A dry run only reports what they would write, for the block's preview.
+  // Step 4: Remove copies of retired built-in skills (the teamai skill and older built-in trees).
+  // A dry run writes and prunes nothing.
   const { recorder } = ledger;
   const { dryRun } = options;
-  let stubFailed = false;
 
   try {
     const { deployBuiltinSkills } = await import('./builtin-skills.js');
-    const deployed = await deployBuiltinSkills(freshConfig, localConfig, { recorder, dryRun, toolsMissingSkills: ledger.toolsMissingSkills });
-
-    if (deployed > 0 && !dryRun) {
-      log.debug(`[${scopeLabel}] Deployed ${deployed} built-in skill(s)`);
-    }
+    await deployBuiltinSkills(freshConfig, localConfig, { recorder, dryRun });
   } catch (e) {
-    stubFailed = true;
     recorder?.failed('builtin');
 
-    if (!dryRun) warnStubNotDeployed(scopeLabel, e);
+    if (!dryRun) warnBuiltinCleanupFailed(scopeLabel, e);
   }
 
   // Step 4.5: Deploy CLI built-in rules
@@ -3247,7 +3240,7 @@ async function pullForScope(
       previous,
       current: syncedCurrent,
       incomplete: {
-        skills: workspaceHeldSkills || stubFailed ? new Set(Object.keys(current.skills ?? {})) : ledger.toolsMissingSkills,
+        skills: workspaceHeldSkills ? new Set(Object.keys(current.skills ?? {})) : ledger.toolsMissingSkills,
         rules: ledger.toolsMissingRules,
         blocks: new Set(Object.keys(current.blocks ?? {}).filter((tool) => !delivery.reached.includes(tool))),
         agents: ledger.toolsMissingAgents,

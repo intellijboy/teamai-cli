@@ -9,11 +9,11 @@
  * minus `teamai-wiki` (see PACKAGED_SKILL_FILES). Do not edit by hand; a new
  * release adds nothing here, since the package no longer ships these trees.
  *
- * The one exception is `teamai/SKILL.md`, the discovery stub every release
- * still deploys: each stub a release shipped is listed, the current one
- * included, so the next release that changes the stub still recognizes the
- * old one as its own and updates it (#2355). Changing skills/teamai/SKILL.md
- * means adding its new digest here; skill-content.test.ts checks it.
+ * The one exception is `teamai/SKILL.md`, the discovery stub releases used to
+ * deploy: each stub a release shipped is listed, the current one included, so
+ * pull's cleanup recognizes the old copies as teamai's. Changing
+ * skills/teamai/SKILL.md means adding its new digest here;
+ * skill-content.test.ts checks it.
  */
 export const PACKAGED_SKILL_DIGESTS: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>> = new Map([
   ['teamai', new Map([

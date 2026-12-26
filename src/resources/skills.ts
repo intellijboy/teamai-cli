@@ -12,7 +12,7 @@ import { isDraft, listDirs, listFilesRecursive, pathExists, copyDir, remove, pru
 import { log } from '@teamai/shared/log';
 import { debugOnce, warnOnce } from '../utils/warn-once.js';
 import { getFileContentWhenAdded, isPastVersionOf } from '../utils/git.js';
-import { isCliOwnedSkillName } from '../cli-skill-names.js';
+import { BUILTIN_SKILL_NAMES, isCliOwnedSkillName } from '../cli-skill-names.js';
 import { ownedSkillFiles, prunedWhole, removeOwnedFiles, skillsGuardBase } from '../skill-owned-files.js';
 import { generatedSkillAt } from '../workflow/discovery/generated-marker.js';
 import { allowsSkillDirectory, describeSkippedSkillDirectory, findSkillDirectoryBlock } from '../skill-directory.js';
@@ -453,22 +453,28 @@ export async function readTeamSkills(repoPath: string): Promise<TeamSkillsRead> 
     });
   }
 
-  const skills = definitions.flatMap((item): TeamSkill[] => {
-    if (duplicated.has(item)) return [];
+  const resolved: Array<{ item: (typeof definitions)[number]; skill: TeamSkill }> = [];
+
+  for (const item of definitions) {
+    if (duplicated.has(item)) continue;
+
     const relativePath = item.source.path.replace(/\/$/, '');
 
-    return [item.layer === 'namespace'
+    const skill: TeamSkill = item.layer === 'namespace'
       ? { name: item.name, namespace: item.namespace, source: item.source.full, relativePath }
-      : { name: item.name, source: item.source.full, relativePath }];
-  });
+      : { name: item.name, source: item.source.full, relativePath };
 
+    resolved.push({ item, skill });
+  }
+
+  const skills = resolved.flatMap(({ item, skill }) => (BUILTIN_SKILL_NAMES.has(item.name) ? [] : [skill]));
   const skillsDir = path.join(repoPath, 'skills');
-  const rootSkills = new Set(skills.flatMap((skill) => (skill.namespace === undefined ? [skill.name] : [])));
+  const rootSkills = new Set(resolved.flatMap(({ item }) => (item.layer === 'namespace' ? [] : [item.name])));
   const notSkills: string[] = [];
 
   for (const namespace of await listDirs(skillsDir)) {
     if (rootSkills.has(namespace)) continue;
-    const held = new Set(skills.flatMap((skill) => (skill.namespace === namespace ? [skill.name] : [])));
+    const held = new Set(resolved.flatMap(({ item }) => (item.layer === 'namespace' && item.namespace === namespace ? [item.name] : [])));
 
     for (const dir of await listDirs(path.join(skillsDir, namespace))) {
       if (!held.has(dir)) notSkills.push(`skills/${namespace}/${dir}`);

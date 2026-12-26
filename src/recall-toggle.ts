@@ -163,6 +163,14 @@ export async function recallDisable(opts: GlobalOptions): Promise<void> {
   await awaitFullSync(localConfig);
 
   await removeRecallArtifacts(teamConfig, localConfig);
+
+  try {
+    const { deployBuiltinSkills } = await import('./builtin-skills.js');
+    await deployBuiltinSkills(teamConfig, updated);
+  } catch (e) {
+    log.debug(`Retired built-in skill cleanup skipped: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
   await redeployWorkflowSkills(teamConfig, updated);
   log.success('Recall disabled. AI tools will no longer auto-search the knowledge base.');
 }
