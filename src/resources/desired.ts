@@ -597,7 +597,7 @@ export async function deliveredIndexSources(
   const repoPath = localConfig.repo.localPath;
 
   const docFiles = await pathExists(path.join(repoPath, 'docs'))
-    ? (await resolveDocsForDirectory(localConfig)).files
+    ? (await resolveDocsForDirectory(localConfig)).entries.map((entry) => entry.source)
     : undefined;
 
   const hasRules = await pathExists(path.join(repoPath, 'rules'));

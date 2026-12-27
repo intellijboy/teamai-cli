@@ -155,6 +155,56 @@ export async function resolveResourceNamespaces(localConfig: LocalConfig): Promi
   };
 }
 
+/** The declared docs namespaces, the active ones, and the active-only complement. */
+export interface DocsNamespaceScope {
+  readonly active: readonly string[];
+  readonly inactive: readonly string[];
+  readonly declared: readonly string[];
+}
+
+async function loadDeclaredDocsNamespaces(repoPath: string): Promise<string[]> {
+  let rolesManifest: RolesManifest | null = null;
+
+  try {
+    rolesManifest = await loadRolesManifest(repoPath);
+  } catch (error) {
+    if (!(error instanceof RolesManifestNotFoundError)) throw error;
+  }
+
+  const projectsManifest = await loadProjectsManifest(repoPath);
+
+  return [...new Set([
+    ...(rolesManifest?.roles ?? []).flatMap((role) => role.resources.docs ?? []),
+    ...(projectsManifest?.projects ?? []).flatMap((project) => project.resources.docs ?? []),
+  ])].sort();
+}
+
+/**
+ * The docs namespace policy pull, push, doctor, recall and uninstall share:
+ * declared namespaces from the manifests, the member's active ones, and the
+ * inactive ones. Legacy (no role/project filter) delivers every declared
+ * namespace, so it is all active with none inactive.
+ */
+export async function resolveDocsNamespaceScope(localConfig: LocalConfig): Promise<DocsNamespaceScope> {
+  const resolved = await resolveResourceNamespaces(localConfig);
+
+  if (resolved) {
+    const active = resolved.activeNamespaces.docs ?? [];
+    const declared = [...new Set([...active, ...resolved.inactiveDocsNamespaces])].sort();
+
+    return { active, inactive: resolved.inactiveDocsNamespaces, declared };
+  }
+
+  const declared = await loadDeclaredDocsNamespaces(localConfig.repo.localPath);
+
+  return { active: declared, inactive: [], declared };
+}
+
+/** The declared docs namespaces in a team repo, for a caller with only its path (uninstall). */
+export async function declaredDocsNamespacesForRepo(repoPath: string): Promise<string[]> {
+  return loadDeclaredDocsNamespaces(repoPath);
+}
+
 const NamespaceMergeDocSchema = z.object({
   sharing: z.object({ namespaceMerge: SharingConfigSchema.shape.namespaceMerge }).optional(),
 });

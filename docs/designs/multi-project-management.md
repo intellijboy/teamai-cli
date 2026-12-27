@@ -379,7 +379,7 @@ It keeps its old behaviour, and the types differ in what that is:
 - **agents** keep rejecting a stem clash, root plus namespace included, because
   the install is flat; agents are not updated that run.
 - **rules, claudemd, docs** deliver every namespace (rules at their own paths,
-  claudemd all in the block, all of `docs/`).
+  claudemd all in the block, docs flattened to the local mirror root).
 
 A consequence for hooks and MCP: a role-less member in a team with `roles.yaml`
 used to receive every `roles:`-scoped entry (no role matched all), and stops
@@ -392,20 +392,26 @@ manifest lists it under `resources.docs`, whatever the member's own roles. A
 declared namespace reaches only members who have it active; an undeclared
 `docs/<dir>/` stays shared, so existing subdirectories keep reaching everyone.
 The directory match is case-folded, so `docs/Checkout/` is withheld for an
-inactive `checkout` on every filesystem. When a namespace stops being active,
-pull removes the local copies that are byte-equal to the team file, or to any
-earlier commit of it (`isPastVersionOf`: the team edited it after delivery), and keeps
-edited ones, naming them. 
+inactive `checkout` on every filesystem. On delivery the declared namespace
+directory is stripped: `docs/<ns>/<rel>` is written flat as `<rel>` in the
+member's docs mirror, while shared and undeclared paths keep their relative
+path. An active namespace document replaces a shared root document at the same
+flat path; two active namespaces delivering one flat path are a conflict.
+When a namespace stops being active, pull removes the local flat or old
+namespace-prefixed copies that are byte-equal to the team file, or to any
+earlier commit of it (`isPastVersionOf`: the team edited it after delivery), and
+keeps edited ones, naming them.
 
-The docs mirror (#817) targets this resolved set: it
-copies only the delivered files and prunes a local file the team repo no longer
-has only when it is a version of that doc from the team history (#993), inside a
-withheld namespace too, but never a local copy of a withheld namespace's team doc;
-those follow the byte-equal rule. A file at a path the team history never had is
-the member's and stays. The search index and
-`doctor`'s `Team docs delivered` use the same filter as pull: doctor expects
-only the delivered files, and does not report a withheld namespace's team doc
-as stale, since pull names the edited copies it keeps.
+The docs mirror (#817) targets this resolved flat set: it copies only the
+delivered files and prunes a local file the team repo no longer has only when
+it is a version of that doc from the team history (#993), resolving both the
+flat namespace mapping and the old namespace-prefixed layout. A file at a path
+the team history never had is the member's and stays. `teamai push` and
+`status` map a flattened mirror edit back to its original team path
+`docs/<ns>/<rel>` (or `docs/<rel>` for a shared doc); the search index and
+`doctor`'s `Team docs delivered` use the same flat filter as pull: doctor
+expects flat delivered files, does not report a withheld namespace's team doc
+as stale, and names the original team path for an edited copy.
 
 `team-codebase` (any case) is rejected as a docs namespace at the manifest schema,
 so the manifest fails to load like any invalid namespace:

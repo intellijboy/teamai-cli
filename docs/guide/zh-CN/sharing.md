@@ -795,7 +795,7 @@ sessions:
 
 ## Docs（文档）
 
-把文件放进团队仓库的 `docs/`，提交后成员 `pull` 时同步到各自的 docs 镜像（`sharing.docs.localDir`）。对镜像里团队已有文档的编辑，现在会被 `teamai status` 与 `teamai push` 识别，并按团队路径 `docs/<rel>` 推送；与团队已有某个版本（当前或历史）相同的文件只是副本，不算编辑，会被跳过，陈旧副本不会提议覆盖团队的新版本。用户级镜像是整机共享的，团队没有的文档不会被带出来：新文档请在团队仓库里添加。团队克隆 checkout 里的编辑同样会被识别，同一路径以 checkout 为准。某个目录只给一部分人时，在 `resources.docs` 里声明：
+把文件放进团队仓库的 `docs/`，提交后成员 `pull` 时同步到各自的 docs 镜像（`sharing.docs.localDir`）。在 `resources.docs` 中声明的顶层目录是 docs 命名空间：交付时会剥离命名空间目录层级，例如 `docs/checkout/guide.md` 在镜像中为 `guide.md`；未声明的顶层目录与 `docs/` 根目录文件保持原相对路径（`docs/guide/intro.md` → `guide/intro.md`）。只有激活的命名空间会交付；命名空间不再激活时，pull 撤回仍与团队一致的副本（包括旧版命名空间层级路径下的副本），被编辑过的副本保留并给出提示。激活命名空间的文档会覆盖同一平铺路径的共享文档；两个激活命名空间交付同一平铺路径视为冲突，pull 会使 docs 同步失败且不改变本地镜像。对镜像里团队已有文档的编辑，会被 `teamai status` 与 `teamai push` 识别，并按原始团队路径 `docs/<命名空间>/<rel>`（共享文档为 `docs/<rel>`）推送；与团队已有某个版本（当前或历史）相同的文件只是副本，不算编辑，会被跳过，陈旧副本不会提议覆盖团队的新版本。用户级镜像是整机共享的，团队没有的文档不会被带出来：新文档请在团队仓库里添加。团队克隆 checkout 里的编辑同样会被识别，同一路径以 checkout 为准。某个目录只给一部分人时，在 `resources.docs` 里声明：
 
 ```yaml
 # manifest/projects.yaml

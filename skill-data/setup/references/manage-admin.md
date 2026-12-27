@@ -216,12 +216,17 @@ over a namespace skill of its name, then the namespace that sorts first, and
 `pull` names each copy it skipped and the role that would deliver it
 (`docs/guide/distribution.md`, "One skill name in the root and in namespaces").
 
-Docs have no override. A top-level `docs/<ns>/` that any role or project lists
-under `resources.docs` reaches only members with that namespace active; a
-`docs/<dir>/` nobody lists stays shared with everyone. When a member leaves the
-namespace, their next pull removes its docs that still match the team copy and
-keeps (and names) the ones they edited. Recall and `teamai doctor` follow the
-same filter.
+A top-level `docs/<ns>/` that any role or project lists under
+`resources.docs` is a docs namespace: it reaches only members with that
+namespace active, and its directory is stripped when delivered so
+`docs/<ns>/<rel>` lands flat as `<rel>` in the member's docs mirror; a
+`docs/<dir>/` nobody lists stays shared with everyone at its relative path. An
+active namespace document replaces a shared document at the same flat path, and
+two active namespaces delivering one flat path are a conflict. When a member
+leaves the namespace, their next pull removes its unchanged copies (including
+the old namespace-prefixed layout) and keeps (and names) the ones they edited.
+`teamai push` and `status` map a flattened mirror edit back to its original
+`docs/<ns>/<rel>` team path; `teamai doctor` and recall use the same filter.
 
 Wiki codebase slugs follow the same rule under `resources.wiki`: once any role
 or project lists a `teamwiki/evidence/code/<slug>/` slug there, `recall` only

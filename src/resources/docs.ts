@@ -8,7 +8,8 @@ import { isDraft, listDirs, pruneEmptyDirs } from '../utils/fs.js';
 import { expandHome } from '@teamai/shared/home';
 import { log } from '@teamai/shared/log';
 import { caseFoldKey } from '../manifest-schema.js';
-import { resolveResourceNamespaces } from '../resource-namespaces.js';
+import { declaredDirectories } from '../namespace-resolver.js';
+import { declaredDocsNamespacesForRepo, resolveDocsNamespaceScope } from '../resource-namespaces.js';
 import { describeKeptEntry, describeMembersDirLeft, isLink, isTeamaiCopy, isTeamaiSkillCopy } from './delivered-copies.js';
 import { blobIdOf, historicalVersions, type HistoricalVersion } from '../utils/team-history.js';
 import { createGitWithBlockTimeout } from '../utils/git.js';
@@ -147,11 +148,6 @@ async function editDocsSearchWhitelist(
   return { change, teamaiOnly };
 }
 
-/** Whether pull delivers a team docs entry of this name: a hidden entry or a draft is never one. */
-function isDeliveredDocName(name: string): boolean {
-  return !name.startsWith('.') && !isDraft(name);
-}
-
 /** Only absence means an empty bundle; permission and I/O errors must stop pruning. */
 async function readEntries(dir: string) {
   try {
@@ -180,27 +176,38 @@ export async function listDocFiles(dir: string): Promise<string[]> {
   return files;
 }
 
-/** Empty leaf directories that pruning would remove; never follow links or hidden entries. */
-export async function listStaleDocDirectories(source: string | undefined, destination: string): Promise<string[]> {
-  const sourceEntries = new Map((source ? await readEntries(source) : []).map(entry => [entry.name, entry]));
-  const stale: string[] = [];
+/** Empty leaf directories that pruning would remove from the flat delivery tree. */
+export async function listStaleDocDirectories(desired: Pick<DesiredDocs, 'files'>, destination: string): Promise<string[]> {
+  const expectedDirs = new Set<string>();
 
-  for (const entry of await readEntries(destination)) {
-    if (entry.name.startsWith('.') || !entry.isDirectory()) continue;
-    const sourceEntry = sourceEntries.get(entry.name);
+  for (const file of desired.files) {
+    const parts = file.split('/');
 
-    if (sourceEntry && !sourceEntry.isDirectory()) continue;
-    const target = path.join(destination, entry.name);
-
-    if (!sourceEntry && (await readEntries(target)).length === 0) {
-      stale.push(`${entry.name}/`);
-    } else {
-      const nested = await listStaleDocDirectories(sourceEntry ? path.join(source!, entry.name) : undefined, target);
-      stale.push(...nested.map(dir => `${entry.name}/${dir}`));
-    }
+    for (let depth = 1; depth < parts.length; depth++) expectedDirs.add(parts.slice(0, depth).join('/'));
   }
 
-  return stale;
+  const walk = async (current: string, rel: string): Promise<string[]> => {
+    const stale: string[] = [];
+
+    for (const entry of await readEntries(current)) {
+      if (entry.name.startsWith('.') || !entry.isDirectory()) continue;
+      const entryRel = rel ? `${rel}/${entry.name}` : entry.name;
+      const target = path.join(current, entry.name);
+      const children = await readEntries(target);
+
+      if (children.length === 0) {
+        if (!expectedDirs.has(entryRel)) stale.push(`${entryRel}/`);
+        continue;
+      }
+
+      const nested = await walk(target, entryRel);
+      stale.push(...nested.map((dir) => `${entry.name}/${dir}`));
+    }
+
+    return stale;
+  };
+
+  return walk(destination, '');
 }
 
 /**
@@ -211,15 +218,53 @@ export async function listStaleDocDirectories(source: string | undefined, destin
  * that teamai put it there), any other entry at a removed doc's path, and any
  * entry while the history cannot be read. Read-only.
  */
-export async function isPrunableDoc(file: string, rel: string, repoPath: string): Promise<boolean> {
+export async function isPrunableDoc(file: string, rel: string, repoPath: string, namespaceDirs: readonly string[] = []): Promise<boolean> {
   const stat = await fse.lstat(file).catch(() => null);
 
   if (!stat) return true;
-  const versions = await historicalVersions(repoPath, `docs/${rel}`);
+  const versions = await teamDocVersions(rel, repoPath, namespaceDirs);
 
   if (versions === null || versions.length === 0) return false;
 
   return isDocVersion(file, stat, versions, repoPath);
+}
+
+/** Team repo `docs/` paths a local mirror path may correspond to: shared/legacy direct, and namespace-prefixed. */
+export function teamDocPathsFor(rel: string, namespaceDirs: readonly string[]): string[] {
+  const normalized = rel.split(path.sep).join('/');
+  const paths = [`docs/${normalized}`];
+
+  for (const dir of namespaceDirs) {
+    const prefixed = `docs/${dir}/${normalized}`;
+
+    if (!paths.includes(prefixed)) paths.push(prefixed);
+  }
+
+  return paths;
+}
+
+async function teamDocVersions(rel: string, repoPath: string, namespaceDirs: readonly string[]): Promise<HistoricalVersion[] | null> {
+  const versions: HistoricalVersion[] = [];
+  let readable = false;
+
+  for (const docPath of teamDocPathsFor(rel, namespaceDirs)) {
+    const found = await historicalVersions(repoPath, docPath);
+
+    if (found !== null) {
+      readable = true;
+      versions.push(...found);
+    }
+  }
+
+  return readable ? versions : null;
+}
+
+async function isTeamaiDocCopy(local: string, rel: string, desired: Pick<DesiredDocs, 'namespaceDirs'>, repoPath: string): Promise<boolean> {
+  for (const docPath of teamDocPathsFor(rel, desired.namespaceDirs)) {
+    if (await isTeamaiCopy(local, { repoPath, pathspec: docPath })) return true;
+  }
+
+  return false;
 }
 
 /**
@@ -264,6 +309,14 @@ export function describeLinkedDocsRoot(dir: string, command: 'pull' | 'uninstall
  * once nothing is left in it. While the history cannot be read, nothing goes, since nothing proves
  * a doc teamai's. Returns the lines naming what stayed.
  */
+async function docsNamespaceDirsForRepo(repoPath: string): Promise<string[]> {
+  const declared = await declaredDocsNamespacesForRepo(repoPath).catch(() => []);
+  const top = await listDirs(path.join(expandHome(repoPath), 'docs'));
+  const declaredFolded = new Set(declared.map(caseFoldKey));
+
+  return [...new Set([...declared, ...top.filter((dir) => declaredFolded.has(caseFoldKey(dir)))])];
+}
+
 export async function removeTeamDocs(dir: string, repoPath: string): Promise<string[]> {
   if (await isLinkedDocsRoot(dir)) return [describeLinkedDocsRoot(dir, 'uninstall')];
   const history = await historicalVersions(repoPath, 'docs');
@@ -272,6 +325,7 @@ export async function removeTeamDocs(dir: string, repoPath: string): Promise<str
     return [`Kept ${dir}: the team repo's history cannot be read, so nothing proves a doc there teamai's, and uninstall left it.`];
   }
 
+  const namespaceDirs = await docsNamespaceDirsForRepo(repoPath);
   const kept: string[] = [];
 
   const walk = async (current: string, rel: string): Promise<void> => {
@@ -293,10 +347,11 @@ export async function removeTeamDocs(dir: string, repoPath: string): Promise<str
         continue;
       }
 
-      const versions = history.filter((version) => version.path === `docs/${entryRel}`);
+      const candidates = new Set(teamDocPathsFor(entryRel, namespaceDirs));
+      const versions = history.filter((version) => candidates.has(version.path));
 
       if (await isDocVersion(target, await fse.lstat(target), versions, repoPath)) await fse.unlink(target);
-      else kept.push(describeMembersDirLeft(target, `docs/${entryRel}`, 'uninstall'));
+      else kept.push(describeMembersDirLeft(target, versions[0]?.path ?? `docs/${entryRel}`, 'uninstall'));
     }
   };
 
@@ -313,41 +368,52 @@ export async function removeTeamDocs(dir: string, repoPath: string): Promise<str
  * dotfiles. A file at a removed team doc's path that is no version of that doc
  * is kept and named (`isPrunableDoc`).
  */
-async function pruneDocs(source: string | undefined, destination: string, repoPath: string, scope: string, rel = ''): Promise<void> {
-  const sourceEntries = new Map((source ? await readEntries(source) : []).filter(e => isDeliveredDocName(e.name)).map(e => [e.name, e]));
+async function pruneDocs(desired: DesiredDocs, destination: string, repoPath: string, scope: string): Promise<void> {
+  const expectedFiles = new Set(desired.files);
+  const expectedDirs = new Set<string>();
+  const withheldLocal = new Set(desired.withheld.flatMap(({ dir, entries }) => entries.flatMap(({ file }) => [file, `${dir}/${file}`])));
 
-  for (const entry of await readEntries(destination)) {
-    if (entry.name.startsWith('.')) continue;
-    const target = path.join(destination, entry.name);
-    const entryRel = rel ? `${rel}/${entry.name}` : entry.name;
-    const sourceEntry = sourceEntries.get(entry.name);
-
-    if (entry.isDirectory()) {
-      if (sourceEntry && !sourceEntry.isDirectory()) continue;
-      // A directory where the team once had a doc file, holding anything that is
-      // no team version, is the member's, put in place of that file: all of it stays (#993).
-      const kept = sourceEntry ? null : await describeMembersDocDirectory(target, entryRel, repoPath);
-
-      if (kept !== null) {
-        log.warn(`[${scope}] ${kept}`);
-        continue;
-      }
-
-      await pruneDocs(sourceEntry ? path.join(source!, entry.name) : undefined, target, repoPath, scope, entryRel);
-
-      // A stale directory containing hidden local files, or a file kept above, must survive.
-      if (!sourceEntry && (await fse.readdir(target)).length === 0) await fse.rmdir(target);
-    } else if (!sourceEntry) {
-      if (!await isPrunableDoc(target, entryRel, repoPath)) {
-        const line = await describeKeptRemovedDoc(target, entryRel, repoPath, entry.isSymbolicLink());
-
-        if (line !== null) log.warn(`[${scope}] ${line}`);
-        continue;
-      }
-
-      await fse.unlink(target);
-    }
+  for (const file of desired.files) {
+    for (const prefix of ancestorPrefixes(file)) expectedDirs.add(prefix);
   }
+
+  const walk = async (current: string, rel: string): Promise<void> => {
+    for (const entry of await readEntries(current)) {
+      if (entry.name.startsWith('.')) continue;
+      const target = path.join(current, entry.name);
+      const entryRel = rel ? `${rel}/${entry.name}` : entry.name;
+
+      if (entry.isDirectory()) {
+        if (expectedFiles.has(entryRel)) continue;
+        // A directory where the team once had a doc file, holding anything that is
+        // no team version, is the member's, put in place of that file: all of it stays (#993).
+        const kept = await describeMembersDocDirectory(target, entryRel, repoPath, desired.namespaceDirs);
+
+        if (kept !== null) {
+          log.warn(`[${scope}] ${kept}`);
+          continue;
+        }
+
+        await walk(target, entryRel);
+
+        // A stale directory containing hidden local files, or a file kept above, must survive.
+        if (!expectedDirs.has(entryRel) && (await fse.readdir(target)).length === 0) await fse.rmdir(target);
+      } else {
+        if (expectedFiles.has(entryRel) || withheldLocal.has(entryRel)) continue;
+
+        if (!await isPrunableDoc(target, entryRel, repoPath, desired.namespaceDirs)) {
+          const line = await describeKeptRemovedDoc(target, entryRel, repoPath, entry.isSymbolicLink(), desired.namespaceDirs);
+
+          if (line !== null) log.warn(`[${scope}] ${line}`);
+          continue;
+        }
+
+        await fse.unlink(target);
+      }
+    }
+  };
+
+  await walk(destination, '');
 }
 
 /**
@@ -355,23 +421,26 @@ async function pruneDocs(source: string | undefined, destination: string, repoPa
  * because it is no team version of that doc (#993). A link at a path the team never had is
  * named as the member's; a file there is null: it stays without a word, like a personal rule.
  */
-export async function describeKeptRemovedDoc(target: string, rel: string, repoPath: string, link: boolean): Promise<string | null> {
-  const neverTeams = (await historicalVersions(repoPath, `docs/${rel}`))?.length === 0;
+export async function describeKeptRemovedDoc(target: string, rel: string, repoPath: string, link: boolean, namespaceDirs: readonly string[] = []): Promise<string | null> {
+  const versions = await teamDocVersions(rel, repoPath, namespaceDirs);
+  const neverTeams = (versions ?? []).length === 0;
 
   if (neverTeams && !link) return null;
 
+  const teamPath = versions?.find((version) => version.path)?.path ?? `docs/${rel}`;
+
   return neverTeams
     ? `Kept ${target}: it is a link of yours, and the team does not have docs/${rel}. Delete it when you no longer need it.`
-    : `Kept ${target}: the team removed docs/${rel}, but this copy matches no team version of it. Delete it when you no longer need it.`;
+    : `Kept ${target}: the team removed ${teamPath}, but this copy matches no team version of it. Delete it when you no longer need it.`;
 }
 
 /**
- * Pull's line for the mirror's directory `dir` at `docs/<rel>`, a path the team repo no
- * longer has, when it is one the member put where the team history had a doc file
- * (isMembersDocDirectory): pull keeps it whole. Null otherwise.
+ * Pull's line for the mirror's directory `dir` at `rel`, a path the team repo no longer has,
+ * when it is one the member put where the team history had a doc file: pull keeps it whole.
+ * Null otherwise.
  */
-export async function describeMembersDocDirectory(dir: string, rel: string, repoPath: string): Promise<string | null> {
-  if (!await isMembersDocDirectory(dir, rel, repoPath)) return null;
+export async function describeMembersDocDirectory(dir: string, rel: string, repoPath: string, namespaceDirs: readonly string[] = []): Promise<string | null> {
+  if (!await isMembersDocDirectory(dir, rel, repoPath, namespaceDirs)) return null;
 
   return `Kept ${dir}: the team removed docs/${rel}, but this is a directory of yours in its place. Delete it when you no longer need it.`;
 }
@@ -380,8 +449,14 @@ export async function describeMembersDocDirectory(dir: string, rel: string, repo
  * Whether the mirror's directory `dir`, at `rel`, is one the member put where the team
  * history had a doc file, holding anything that is no team version (#993): pull keeps it whole.
  */
-async function isMembersDocDirectory(dir: string, rel: string, repoPath: string): Promise<boolean> {
-  return await wasTeamDocFile(repoPath, rel) && !await isTeamaiSkillCopy(dir, { repoPath, pathspec: `docs/${rel}` });
+async function isMembersDocDirectory(dir: string, rel: string, repoPath: string, namespaceDirs: readonly string[] = []): Promise<boolean> {
+  if (!await wasTeamDocFile(repoPath, rel, namespaceDirs)) return false;
+
+  for (const docPath of teamDocPathsFor(rel, namespaceDirs)) {
+    if (await isTeamaiSkillCopy(dir, { repoPath, pathspec: docPath })) return false;
+  }
+
+  return true;
 }
 
 /**
@@ -389,25 +464,28 @@ async function isMembersDocDirectory(dir: string, rel: string, repoPath: string)
  * not inside a directory pull keeps whole, and `isPrunableDoc`. For doctor, which lists
  * files rather than walking directories as the prune does. Read-only.
  */
-export async function isPrunedDoc(file: string, rel: string, repoPath: string): Promise<boolean> {
+export async function isPrunedDoc(file: string, rel: string, repoPath: string, namespaceDirs: readonly string[] = []): Promise<boolean> {
   const parts = rel.split('/');
   const root = file.slice(0, file.length - rel.length);
 
   for (let depth = 1; depth < parts.length; depth++) {
     const dirRel = parts.slice(0, depth).join('/');
 
-    if (await isMembersDocDirectory(path.join(root, dirRel), dirRel, repoPath)) return false;
+    if (await isMembersDocDirectory(path.join(root, dirRel), dirRel, repoPath, namespaceDirs)) return false;
   }
 
-  return isPrunableDoc(file, rel, repoPath);
+  return isPrunableDoc(file, rel, repoPath, namespaceDirs);
 }
 
-/** Whether the team history ever had a file at `docs/<rel>` itself, not only under it. */
-async function wasTeamDocFile(repoPath: string, rel: string): Promise<boolean> {
-  const pathspec = `docs/${rel}`;
-  const versions = await historicalVersions(repoPath, pathspec);
+/** Whether the team history ever had a file at one of the team docs paths of `rel`, not only under it. */
+async function wasTeamDocFile(repoPath: string, rel: string, namespaceDirs: readonly string[] = []): Promise<boolean> {
+  for (const pathspec of teamDocPathsFor(rel, namespaceDirs)) {
+    const versions = await historicalVersions(repoPath, pathspec);
 
-  return (versions ?? []).some((version) => version.path === pathspec || version.path.endsWith(`/${pathspec}`));
+    if ((versions ?? []).some((version) => version.path === pathspec || version.path.endsWith(`/${pathspec}`))) return true;
+  }
+
+  return false;
 }
 
 /**
@@ -426,92 +504,128 @@ function containsPath(parent: string, child: string): boolean {
   return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
 }
 
-async function hasHiddenEntries(dir: string): Promise<boolean> {
-  for (const entry of await readEntries(dir)) {
-    if (entry.name.startsWith('.')) return true;
+/** Team docs entries to write, minus those the member blocks or that sit beneath a blocked path. */
+export function entriesToWrite(desired: DesiredDocs, members: readonly string[]): DesiredDocEntry[] {
+  return desired.entries.filter((entry) => !members.some((rel) => entry.file === rel || entry.file.startsWith(`${rel}/`)));
+}
 
-    if (entry.isDirectory() && await hasHiddenEntries(path.join(dir, entry.name))) return true;
-  }
+interface DocWriteConflict {
+  readonly rel: string;
+  readonly target: string;
+  readonly entries: readonly DesiredDocEntry[];
+}
 
-  return false;
+function ancestorPrefixes(rel: string): string[] {
+  const parts = rel.split('/');
+  const prefixes: string[] = [];
+
+  for (let depth = 1; depth < parts.length; depth++) prefixes.push(parts.slice(0, depth).join('/'));
+
+  return prefixes;
 }
 
 /**
  * Find replacements without traversing destination links or touching either
- * tree. `withheld` names top-level directories that are not copied (#707).
+ * tree. A conflict at an ancestor directory or file replaces that whole path by
+ * staging the source entries beneath it and renaming it into place.
  */
-async function findDocConflicts(
-  source: string,
-  destination: string,
-  withheld: ReadonlySet<string> = new Set(),
-  kept: ReadonlySet<string> = new Set(),
-  rel = '',
-): Promise<Array<{ source: string; target: string }>> {
-  const conflicts: Array<{ source: string; target: string }> = [];
-  const localEntries = new Map((await readEntries(destination)).map(entry => [entry.name, entry]));
+async function findDocConflicts(desired: DesiredDocs, destination: string, entries: readonly DesiredDocEntry[]): Promise<DocWriteConflict[]> {
+  const conflictTargets = new Map<string, string>();
 
-  for (const entry of await readEntries(source)) {
-    if (!isDeliveredDocName(entry.name) || withheld.has(entry.name)) continue;
-    const entryRel = rel ? `${rel}/${entry.name}` : entry.name;
+  for (const entry of entries) {
+    const sourcePath = path.join(desired.sourceDir, ...entry.source.split('/'));
+    const source = await fse.lstat(sourcePath).catch(() => null);
 
-    // The member's entry stays where it is (#993): nothing replaces it.
-    if (kept.has(entryRel)) continue;
-    const local = localEntries.get(entry.name);
+    if (!source) continue;
+    let conflictRel: string | undefined;
 
-    if (!local) continue;
-    const src = path.join(source, entry.name);
-    const target = path.join(destination, entry.name);
+    for (const prefix of ancestorPrefixes(entry.file)) {
+      const local = await fse.lstat(path.join(destination, ...prefix.split('/'))).catch(() => null);
 
-    if (local.isSymbolicLink() || entry.isSymbolicLink() || local.isDirectory() !== entry.isDirectory()) {
-      if (local.isDirectory() && await hasHiddenEntries(target)) {
-        throw new Error(`Cannot replace ${target}: it contains hidden local entries. Move them before retrying.`);
+      if (local && (local.isSymbolicLink() || !local.isDirectory())) {
+        conflictRel = prefix;
+        break;
       }
-
-      conflicts.push({ source: src, target });
-    } else if (entry.isDirectory()) {
-      conflicts.push(...await findDocConflicts(src, target, new Set(), kept, entryRel));
     }
+
+    if (conflictRel === undefined) {
+      const target = path.join(destination, ...entry.file.split('/'));
+      const local = await fse.lstat(target).catch(() => null);
+
+      if (local) {
+        if (local.isDirectory()) {
+          if ((await readEntries(target)).some((child) => child.name.startsWith('.'))) {
+            throw new Error(`Cannot replace ${target}: it contains hidden local entries. Move them before retrying.`);
+          }
+
+          conflictRel = entry.file;
+        } else if (local.isSymbolicLink() || source.isSymbolicLink() || local.isFile() !== source.isFile()) {
+          conflictRel = entry.file;
+        }
+      }
+    }
+
+    if (conflictRel !== undefined) conflictTargets.set(conflictRel, path.join(destination, ...conflictRel.split('/')));
   }
 
-  return conflicts;
+  const minimal = [...conflictTargets.keys()].filter((rel) => !ancestorPrefixes(rel).some((prefix) => conflictTargets.has(prefix)));
+
+  return minimal.map((rel) => ({
+    rel,
+    target: conflictTargets.get(rel)!,
+    entries: entries.filter((entry) => entry.file === rel || entry.file.startsWith(`${rel}/`)),
+  }));
 }
 
-/**
- * Copy `source` over `destination`, except the top-level directories in
- * `withheld` and the files in `kept` (relative, `/`-separated).
- */
-async function copyDocs(
-  source: string, destination: string, withheld: ReadonlySet<string>, kept: ReadonlySet<string>,
-): Promise<void> {
-  const conflicts = await findDocConflicts(source, destination, withheld, kept);
+/** Copy flattened `entries` over `destination`, replacing conflicts through a staging directory with rollback. */
+async function copyDocs(desired: DesiredDocs, destination: string, entries: readonly DesiredDocEntry[]): Promise<void> {
+  const conflicts = await findDocConflicts(desired, destination, entries);
+  const conflictPaths = conflicts.map((conflict) => conflict.rel);
   const staging = conflicts.length ? await fse.mkdtemp(path.join(destination, '.teamai-docs-')) : undefined;
   const moved: Array<{ target: string; backup: string }> = [];
-  const visible = (src: string) => isDeliveredDocName(path.basename(src));
+  const sourceOf = (entry: DesiredDocEntry): string => path.join(desired.sourceDir, ...entry.source.split('/'));
 
-  const delivered = (src: string) => {
-    const rel = path.relative(source, src).split(path.sep);
+  const copyEntry = async (entry: DesiredDocEntry, root: string): Promise<void> => {
+    const targetPath = path.join(root, ...entry.file.split('/'));
 
-    return visible(src) && !withheld.has(rel[0] ?? '') && !kept.has(rel.join('/'));
+    await fse.ensureDir(path.dirname(targetPath));
+    await copyRegularTree(sourceOf(entry), targetPath);
   };
 
   try {
-    // Prepare replacements while the old entries are still in place. A copy
-    // failure must not remove the directory/file it was meant to replace.
     for (const [index, conflict] of conflicts.entries()) {
-      await copyRegularTree(conflict.source, path.join(staging!, `new-${index}`), { filter: visible });
+      const newRoot = path.join(staging!, `new-${index}`);
+
+      if (conflict.entries.length === 1 && conflict.entries[0]?.file === conflict.rel) {
+        await copyRegularTree(sourceOf(conflict.entries[0]!), newRoot);
+      } else {
+        await fse.ensureDir(newRoot);
+
+        for (const entry of conflict.entries) {
+          const nested = entry.file.slice(conflict.rel.length).replace(/^\//, '');
+
+          await copyEntry(nested === '' ? entry : { ...entry, file: nested }, newRoot);
+        }
+      }
     }
 
-    const replacedSources = new Set(conflicts.map(conflict => conflict.source));
-    await copyRegularTree(source, destination, {
-      filter: src => delivered(src) && !replacedSources.has(src),
-    });
+    for (const entry of entries) {
+      if (conflictPaths.some((rel) => entry.file === rel || entry.file.startsWith(`${rel}/`))) continue;
+      await copyEntry(entry, destination);
+    }
 
     // Copying has finished before any rename: no copy worker can write into
     // a conflicting path while it is being replaced or restored.
     for (const [index, conflict] of conflicts.entries()) {
       const backup = path.join(staging!, `old-${index}`);
-      await fse.rename(conflict.target, backup);
-      moved.push({ target: conflict.target, backup });
+      const existing = await fse.lstat(conflict.target).catch(() => null);
+
+      if (existing) {
+        await fse.rename(conflict.target, backup);
+        moved.push({ target: conflict.target, backup });
+      }
+
+      await fse.ensureDir(path.dirname(conflict.target));
       await fse.rename(path.join(staging!, `new-${index}`), conflict.target);
     }
   } catch (error) {
@@ -531,51 +645,127 @@ async function copyDocs(
   if (staging) await fse.remove(staging);
 }
 
+/** One delivered document: its team repo path and its flattened local mirror path. */
+export interface DesiredDocEntry {
+  /** Team repo `docs/`-relative path, `/`-separated, such as `dev/knowledge/a.md`. */
+  readonly source: string;
+  /** Local mirror path relative to `sharing.docs.localDir`, namespace directory stripped (`knowledge/a.md`). */
+  readonly file: string;
+  /** The declared docs namespace directory stripped from `source`, when any. */
+  readonly namespace?: string;
+}
+
+/** One withheld document of an inactive namespace, with its flat mirror path if it were active. */
+export interface WithheldDocEntry {
+  readonly source: string;
+  readonly file: string;
+}
+
+export interface WithheldDocs {
+  /** The inactive declared docs namespace directory. */
+  readonly dir: string;
+  /** Its files relative to `dir`. */
+  readonly files: readonly string[];
+  /** Each source path and the flat path it takes when active. */
+  readonly entries: readonly WithheldDocEntry[];
+}
+
 /** What pull delivers from the team repo's `docs/`, and what it withholds (#707). */
 export interface DesiredDocs {
   /** The team repo's `docs/`. */
   readonly sourceDir: string;
-  /** The files delivered, relative to `sourceDir` as `listDocFiles` lists them, minus an inactive namespace's. */
+  /** Delivered local mirror files, relative and `/`-separated, sorted. */
   readonly files: readonly string[];
-  /** Each `docs/<dir>/` of a namespace declared but not active here, with its files. */
-  readonly withheld: ReadonlyArray<{ readonly dir: string; readonly files: readonly string[] }>;
+  /** Delivered documents with their team source paths. */
+  readonly entries: readonly DesiredDocEntry[];
+  /** Each declared `docs/<dir>/` not active here, with its files. */
+  readonly withheld: readonly WithheldDocs[];
+  /** Declared docs namespace names and the top-level directories they own under `docs/`. */
+  readonly namespaceDirs: readonly string[];
+}
+
+function compareStrings(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function addDocCandidate(candidates: Map<string, DesiredDocEntry[]>, entry: DesiredDocEntry): void {
+  const list = candidates.get(entry.file);
+
+  if (list) list.push(entry);
+  else candidates.set(entry.file, [entry]);
 }
 
 /**
- * The docs this member receives: every file under `docs/` except those under a
- * top-level directory named by `inactiveNamespaces`. A directory no role or
- * project declares is never withheld. Names compare case-folded, so a
- * `docs/Checkout/` is withheld with `checkout` on every filesystem rather than
- * only on the ones that would open it under that name.
+ * The docs this member receives, flattened: an active declared namespace
+ * directory is stripped (`docs/dev/knowledge/a.md` → `knowledge/a.md`), while
+ * undeclared directories and root files keep their relative path. An active
+ * namespace document replaces a shared root document at the same flat path;
+ * two active namespaces providing one flat path conflict. Legacy (no
+ * role/project filter) delivers every declared namespace and applies the same
+ * rules.
  */
-export async function resolveDesiredDocs(repoPath: string, inactiveNamespaces: readonly string[]): Promise<DesiredDocs> {
-  const sourceDir = path.join(expandHome(repoPath), 'docs');
-  const inactive = new Set(inactiveNamespaces.map(caseFoldKey));
-  const withheldDirs = new Set((await listDirs(sourceDir)).filter((dir) => inactive.has(caseFoldKey(dir))));
-  const files: string[] = [];
-  const withheld = new Map<string, string[]>([...withheldDirs].map((dir) => [dir, []]));
+export async function resolveDesiredDocs(localConfig: LocalConfig): Promise<DesiredDocs> {
+  const sourceDir = path.join(expandHome(localConfig.repo.localPath), 'docs');
+  const scope = await resolveDocsNamespaceScope(localConfig);
+  const dirs = await listDirs(sourceDir);
+  const namespaceDirs = dirs.filter((dir) => scope.declared.some((declared) => caseFoldKey(declared) === caseFoldKey(dir)));
+  const activeDirs = declaredDirectories(scope.active, namespaceDirs);
+  const namespaceSet = new Set(namespaceDirs);
+  const candidates = new Map<string, DesiredDocEntry[]>();
+  const withheld = new Map<string, { files: string[]; entries: WithheldDocEntry[] }>();
 
-  for (const file of (await listDocFiles(sourceDir)).filter((doc) => !isDraft(doc))) {
-    const slash = file.indexOf('/');
-    const dirFiles = slash === -1 ? undefined : withheld.get(file.slice(0, slash));
-
-    if (dirFiles) dirFiles.push(file.slice(slash + 1));
-    else files.push(file);
+  for (const dir of namespaceDirs) {
+    if (!activeDirs.has(dir)) withheld.set(dir, { files: [], entries: [] });
   }
 
-  return { sourceDir, files, withheld: [...withheld].map(([dir, dirFiles]) => ({ dir, files: dirFiles })) };
+  for (const source of (await listDocFiles(sourceDir)).filter((doc) => !isDraft(doc))) {
+    const slash = source.indexOf('/');
+    const first = slash === -1 ? undefined : source.slice(0, slash);
+
+    if (first !== undefined && namespaceSet.has(first)) {
+      const file = source.slice(slash + 1);
+
+      if (activeDirs.has(first)) {
+        addDocCandidate(candidates, { source, file, namespace: first });
+      } else {
+        const bucket = withheld.get(first)!;
+
+        bucket.files.push(file);
+        bucket.entries.push({ source, file });
+      }
+    } else {
+      addDocCandidate(candidates, { source, file: source });
+    }
+  }
+
+  const entries = [...candidates.entries()].flatMap(([file, list]): DesiredDocEntry[] => {
+    const namespaced = list.filter((entry) => entry.namespace !== undefined).sort((a, b) => compareStrings(a.source, b.source));
+
+    if (namespaced.length > 1) {
+      throw new Error(`Docs "${file}" would be delivered from both docs/${namespaced[0]!.source} and docs/${namespaced[1]!.source}; rename one of them in the team repo.`);
+    }
+
+    if (namespaced.length === 1) return [namespaced[0]!];
+
+    return list.filter((entry) => entry.namespace === undefined).slice(0, 1);
+  }).sort((a, b) => compareStrings(a.file, b.file));
+
+  return {
+    sourceDir,
+    files: entries.map((entry) => entry.file),
+    entries,
+    withheld: [...withheld].map(([dir, bucket]) => ({ dir, files: bucket.files, entries: bucket.entries })),
+    namespaceDirs: [...new Set([...namespaceDirs, ...scope.declared])].sort(),
+  };
 }
 
 /**
  * `resolveDesiredDocs` for a caller that holds no pull context (recall,
- * contribute, doctor): the same namespaces pull resolves. Legacy mode withholds
- * nothing. Throws when the scope's manifests cannot be read, as pull stops the
- * scope then.
+ * contribute, doctor, push): the same namespaces pull resolves. Throws when
+ * the scope's manifests cannot be read, as pull stops the scope then.
  */
 export async function resolveDocsForDirectory(localConfig: LocalConfig): Promise<DesiredDocs> {
-  const resolved = await resolveResourceNamespaces(localConfig);
-
-  return resolveDesiredDocs(localConfig.repo.localPath, resolved?.inactiveDocsNamespaces ?? []);
+  return resolveDesiredDocs(localConfig);
 }
 
 /**
@@ -590,50 +780,52 @@ export async function resolveDocsForDirectory(localConfig: LocalConfig): Promise
  */
 export async function membersDocs(desired: DesiredDocs, localDocsDir: string, repoPath: string): Promise<string[]> {
   const members = new Set<string>();
-  const teamais = (local: string, rel: string) => isTeamaiCopy(local, { repoPath, pathspec: `docs/${rel}` });
 
-  for (const file of desired.files) {
-    const parts = file.split('/');
+  for (const entry of desired.entries) {
+    const parts = entry.file.split('/');
+    const teamPrefix = entry.namespace === undefined ? '' : `${entry.namespace}/`;
     // A file of the member's where the team now has a directory holds back every doc under it.
     let blocked = false;
 
     for (let depth = 1; depth < parts.length && !blocked; depth++) {
       const rel = parts.slice(0, depth).join('/');
-      const stat = await fse.lstat(path.join(localDocsDir, rel)).catch(() => null);
+      const localRel = path.join(localDocsDir, ...rel.split('/'));
+      const stat = await fse.lstat(localRel).catch(() => null);
 
       if (!stat?.isFile() && !stat?.isSymbolicLink()) continue;
       blocked = true;
+      const teamRel = `${teamPrefix}${rel}`;
 
-      const owned = stat.isSymbolicLink()
-        ? await sameLink(path.join(localDocsDir, rel), path.join(desired.sourceDir, rel))
-        : await teamais(path.join(localDocsDir, rel), rel);
-
-      if (!owned) members.add(rel);
+      if (stat.isSymbolicLink()) {
+        if (!await sameLink(localRel, path.join(desired.sourceDir, ...teamRel.split('/')))) members.add(rel);
+      } else if (!await isTeamaiDocCopy(localRel, teamRel, desired, repoPath)) {
+        members.add(rel);
+      }
     }
 
     if (blocked) continue;
-    const local = path.join(localDocsDir, file);
+    const local = path.join(localDocsDir, ...entry.file.split('/'));
     const stat = await fse.lstat(local).catch(() => null);
+    const sourceFile = path.join(desired.sourceDir, ...entry.source.split('/'));
 
     if (stat?.isSymbolicLink()) {
-      if (!await sameLink(local, path.join(desired.sourceDir, file))) members.add(file);
+      if (!await sameLink(local, sourceFile)) members.add(entry.file);
       continue;
     }
 
     if (stat?.isDirectory()) {
-      if (!await isTeamaiSkillCopy(local, { repoPath, pathspec: `docs/${file}` })) members.add(file);
+      if (!await isTeamaiSkillCopy(local, { repoPath, pathspec: `docs/${entry.source}` })) members.add(entry.file);
       continue;
     }
 
     if (!stat?.isFile()) continue;
     const current = await readBytes(local);
     // Equal bytes prove a copy only of a team file: a team link's target bytes do not make a file teamai's.
-    const sourceFile = path.join(desired.sourceDir, file);
     const source = (await fse.lstat(sourceFile).catch(() => null))?.isFile() ? await readBytes(sourceFile) : null;
 
     if (current === null || (source !== null && current.equals(source))) continue;
 
-    if (!await teamais(local, file)) members.add(file);
+    if (!await isTeamaiDocCopy(local, entry.file, desired, repoPath)) members.add(entry.file);
   }
 
   return [...members];
@@ -677,6 +869,17 @@ async function readBytes(filePath: string): Promise<Buffer | null> {
   }
 }
 
+/** Remove empty directories above `file`, stopping before `root` or a non-empty directory. */
+async function pruneEmptyParents(root: string, file: string): Promise<void> {
+  let current = path.dirname(file);
+
+  while (current !== root && current.startsWith(`${root}${path.sep}`)) {
+    if ((await fse.readdir(current).catch(() => [])).length > 0) break;
+    await fse.rmdir(current).catch(() => undefined);
+    current = path.dirname(current);
+  }
+}
+
 /**
  * Remove the local copies of the docs `desired` withholds, the way a
  * deactivated namespace's skills and agents go: only a copy byte-equal to the
@@ -687,32 +890,40 @@ async function readBytes(filePath: string): Promise<Buffer | null> {
  * else in the destination.
  */
 async function withdrawInactiveNamespaces(desired: DesiredDocs, localDocsDir: string, localConfig: LocalConfig): Promise<void> {
-  for (const { dir, files } of desired.withheld) {
+  const desiredFiles = new Set(desired.files);
+
+  for (const { dir, entries } of desired.withheld) {
     const kept: string[] = [];
 
-    for (const file of files) {
-      const deployed = path.join(localDocsDir, dir, file);
+    for (const entry of entries) {
+      const localPaths = [entry.file, `${dir}/${entry.file}`];
 
-      // A link of the member's at the doc or on the way to it: never read through or deleted in (#993).
-      if (await passesThroughLink(localDocsDir, path.join(dir, file))) continue;
-      const current = await readBytes(deployed);
+      for (const localRel of localPaths) {
+        if (localRel === entry.file && desiredFiles.has(entry.file)) continue;
 
-      if (current === null) continue;
-      // The type is part of the proof (#993): a file is teamai's only as a team file, today's or one from
-      // the history, never as the target of a team link.
-      const sourceFile = path.join(desired.sourceDir, dir, file);
-      const source = (await fse.lstat(sourceFile).catch(() => null))?.isFile() ? await readBytes(sourceFile) : null;
+        // A link of the member's at the doc or on the way to it: never read through or deleted in (#993).
+        if (await passesThroughLink(localDocsDir, localRel)) continue;
+        const deployed = path.join(localDocsDir, ...localRel.split('/'));
+        const current = await readBytes(deployed);
 
-      const unchanged = (source !== null && current.equals(source))
-        || await isTeamaiCopy(deployed, { repoPath: localConfig.repo.localPath, pathspec: `docs/${dir}/${file}` });
+        if (current === null) continue;
+        // The type is part of the proof (#993): a file is teamai's only as a team file, today's or one from
+        // the history, never as the target of a team link.
+        const sourceFile = path.join(desired.sourceDir, ...entry.source.split('/'));
+        const source = (await fse.lstat(sourceFile).catch(() => null))?.isFile() ? await readBytes(sourceFile) : null;
 
-      if (!unchanged) {
-        kept.push(`${dir}/${file}`);
-        continue;
+        const unchanged = (source !== null && current.equals(source))
+          || await isTeamaiDocCopy(deployed, localRel, desired, localConfig.repo.localPath);
+
+        if (!unchanged) {
+          kept.push(localRel);
+          continue;
+        }
+
+        await fs.rm(deployed, { force: true });
+        await pruneEmptyParents(localDocsDir, deployed);
+        log.debug(`[${installScopeName(localConfig.scope)}] Removed ${localRel} of inactive docs namespace "${dir}"`);
       }
-
-      await fs.rm(deployed, { force: true });
-      log.debug(`[${installScopeName(localConfig.scope)}] Removed ${dir}/${file} of inactive docs namespace "${dir}"`);
     }
 
     await pruneEmptyDirs(path.join(localDocsDir, dir));
@@ -761,6 +972,8 @@ export class DocsHandler extends ResourceHandler {
 
     const seen = new Set(items.map((item) => item.relativePath));
     const repoPath = localConfig.repo.localPath;
+    const desired = await resolveDesiredDocs(localConfig);
+    const mapped = new Map(desired.entries.map((entry) => [entry.file, `docs/${entry.source}`]));
     // The mirror is machine-wide in user scope, so it also holds docs of other
     // teams. Only a doc this team has is an edit of ours; a new doc is authored
     // in the team repo, not swept from whatever the member's mirror holds.
@@ -772,7 +985,7 @@ export class DocsHandler extends ResourceHandler {
     );
 
     for (const rel of await listRepoFilesRecursive(mirror)) {
-      const relativePath = `docs/${rel}`;
+      const relativePath = mapped.get(rel) ?? `docs/${rel}`;
 
       if (seen.has(relativePath) || !tracked.has(relativePath)) continue;
 
@@ -780,6 +993,7 @@ export class DocsHandler extends ResourceHandler {
 
       if (await isTeamaiCopy(localFile, { repoPath, pathspec: relativePath })) continue;
 
+      seen.add(relativePath);
       items.push({ name: rel, type: 'docs', sourcePath: localFile, relativePath, status: 'modified' });
     }
 
@@ -829,7 +1043,7 @@ export class DocsHandler extends ResourceHandler {
     const localDocsDir = resolveDocsDestination(teamConfig, localConfig);
     const src = desired.sourceDir;
     // Validate the source before touching the destination, including an empty bundle.
-    const entries = await readEntries(src);
+    const sourceEntries = await readEntries(src);
 
     // A root that is a link is the member's: nothing is copied, pruned or withdrawn through it (#993).
     // It holds the docs back, as a file of the member's does, so the next pull tries again.
@@ -854,15 +1068,19 @@ export class DocsHandler extends ResourceHandler {
     const members = await membersDocs(desired, localDocsDir, localConfig.repo.localPath);
 
     for (const file of members) {
-      log.warn(`[${installScopeName(localConfig.scope)}] ${await describeKeptEntry(path.join(localDocsDir, file), `docs/${file}`)}`);
+      const teamPath = desired.entries.find((entry) => entry.file === file)?.source;
+
+      log.warn(`[${installScopeName(localConfig.scope)}] ${await describeKeptEntry(path.join(localDocsDir, file), teamPath ? `docs/${teamPath}` : `docs/${file}`)}`);
     }
 
-    if (entries.length > 0) {
-      await copyDocs(src, localDocsDir, new Set(desired.withheld.map(({ dir }) => dir)), new Set(members));
+    const writes = entriesToWrite(desired, members);
+
+    if (sourceEntries.length > 0 && writes.length > 0) {
+      await copyDocs(desired, localDocsDir, writes);
     }
 
     // Copy first: a failed copy must not trigger deletion of the previous bundle.
-    await pruneDocs(src, localDocsDir, localConfig.repo.localPath, installScopeName(localConfig.scope));
+    await pruneDocs(desired, localDocsDir, localConfig.repo.localPath, installScopeName(localConfig.scope));
     await withdrawInactiveNamespaces(desired, localDocsDir, localConfig);
 
     for (const file of deliveredDocFiles(desired, members)) recorder?.report('docs', path.join(destination, file));

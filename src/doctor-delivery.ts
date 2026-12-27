@@ -2835,7 +2835,7 @@ export async function buildDocsCheck(ctx: DoctorContext): Promise<Check[]> {
 
   try {
     localFiles = await listDocFiles(dest);
-    staleDirectories = await listStaleDocDirectories(desired.sourceDir, dest);
+    staleDirectories = await listStaleDocDirectories(desired, dest);
   } catch (e) {
     return [{
       name: 'Team docs delivered', source: 'local', check: async () => false,
@@ -2851,14 +2851,14 @@ export async function buildDocsCheck(ctx: DoctorContext): Promise<Check[]> {
   // unchanged copy and names the edited one it keeps.
   const known = new Set([
     ...teamFiles,
-    ...desired.withheld.flatMap(({ dir, files }) => files.map((file) => `${dir}/${file}`)),
+    ...desired.withheld.flatMap(({ dir, entries }) => entries.flatMap(({ file }) => [`${dir}/${file}`, file])),
   ]);
 
   // A file pull keeps because it is no team version of a removed doc is the member's, not stale (#993).
   const staleFiles: string[] = [];
 
   for (const file of localFiles.filter((local) => !known.has(local))) {
-    if (await isPrunedDoc(path.join(dest, file), file, localConfig.repo.localPath)) staleFiles.push(file);
+    if (await isPrunedDoc(path.join(dest, file), file, localConfig.repo.localPath, desired.namespaceDirs)) staleFiles.push(file);
   }
 
   const stale = [...staleFiles, ...staleDirectories];
@@ -2877,20 +2877,30 @@ export async function buildDocsCheck(ctx: DoctorContext): Promise<Check[]> {
 
   // Files at a team doc's path that hold no team version of it: pull keeps them (#993).
   const members = await membersDocs(desired, dest, localConfig.repo.localPath);
+  const entriesByFile = new Map(desired.entries.map((entry) => [entry.file, entry]));
   const { describeKeptEntry } = await import('./resources/delivered-copies.js');
-  const memberLines = await Promise.all(members.map((file) => describeKeptEntry(path.join(dest, file), `docs/${file}`)));
+
+  const memberLines = await Promise.all(members.map((file) => describeKeptEntry(
+    path.join(dest, file), `docs/${entriesByFile.get(file)?.source ?? file}`,
+  )));
 
   // A kept entry can also be a directory or a link blocking delivery, not an edit to propose.
-  const canPropose = localConfig.repo.kind !== 'http' && (await Promise.all(
-    members.filter((file) => teamFiles.includes(file) && localFiles.includes(file)).map(async (file) => {
-      const [local, source] = await Promise.all([
-        fs.promises.lstat(path.join(dest, file)).catch(() => null),
-        fs.promises.lstat(path.join(desired.sourceDir, file)).catch(() => null),
-      ]);
+  const proposable: string[] = [];
 
-      return local?.isFile() && source?.isFile();
-    }),
-  )).some(Boolean);
+  for (const file of members.filter((member) => teamFiles.includes(member) && localFiles.includes(member))) {
+    const entry = entriesByFile.get(file);
+
+    if (!entry) continue;
+
+    const [local, source] = await Promise.all([
+      fs.promises.lstat(path.join(dest, file)).catch(() => null),
+      fs.promises.lstat(path.join(desired.sourceDir, ...entry.source.split('/'))).catch(() => null),
+    ]);
+
+    if (local?.isFile() && source?.isFile()) proposable.push(entry.source);
+  }
+
+  const canPropose = localConfig.repo.kind !== 'http' && proposable.length > 0;
 
   return [{
     name: 'Team docs delivered',
@@ -2904,7 +2914,7 @@ export async function buildDocsCheck(ctx: DoctorContext): Promise<Check[]> {
         : []),
       ...memberLines,
       ...(canPropose
-        ? ['Plain `teamai push` offers an edited delivered doc. To propose just one, use `teamai push --file "<mirror-file>" --path "docs/<relative-path>"` with the mirror file and its team path shown above.']
+        ? [`Plain \`teamai push\` offers an edited delivered doc. To propose just one, use \`teamai push --file "<mirror-file>" --path "docs/${proposable[0]}"\` with the mirror file shown above.`]
         : []),
     ].join(' '),
   }];
@@ -2929,7 +2939,7 @@ export async function keptDocNotes(ctx: DoctorContext): Promise<string[]> {
   try {
     const desired = await resolveDocsForDirectory(localConfig);
     const dest = resolveDocsDestination(teamConfig, localConfig);
-    const known = [...desired.files, ...desired.withheld.flatMap(({ dir, files }) => files.map((file) => `${dir}/${file}`))];
+    const known = [...desired.files, ...desired.withheld.flatMap(({ dir, entries }) => entries.flatMap(({ file }) => [`${dir}/${file}`, file]))];
     const teamHas = (rel: string): boolean => known.some((file) => file === rel || file.startsWith(`${rel}/`));
     const notes: string[] = [];
     // A directory of the member's where the team removed a doc file: pull keeps it whole, and doctor names it once.
@@ -2944,7 +2954,7 @@ export async function keptDocNotes(ctx: DoctorContext): Promise<string[]> {
         if (keptDirs.has(rel)) return true;
 
         if (teamHas(rel)) continue;
-        const line = await describeMembersDocDirectory(path.join(dest, rel), rel, localConfig.repo.localPath);
+        const line = await describeMembersDocDirectory(path.join(dest, rel), rel, localConfig.repo.localPath, desired.namespaceDirs);
 
         if (line === null) continue;
         notes.push(line);
@@ -2960,9 +2970,9 @@ export async function keptDocNotes(ctx: DoctorContext): Promise<string[]> {
       if (await underKeptDir(file)) continue;
       const target = path.join(dest, file);
 
-      if (await isPrunableDoc(target, file, localConfig.repo.localPath)) continue;
+      if (await isPrunableDoc(target, file, localConfig.repo.localPath, desired.namespaceDirs)) continue;
       const link = (await fs.promises.lstat(target).catch(() => null))?.isSymbolicLink() ?? false;
-      const line = await describeKeptRemovedDoc(target, file, localConfig.repo.localPath, link);
+      const line = await describeKeptRemovedDoc(target, file, localConfig.repo.localPath, link, desired.namespaceDirs);
 
       if (line !== null) notes.push(line);
     }

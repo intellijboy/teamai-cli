@@ -2274,8 +2274,8 @@ async function pullForScope(
         // The docs and rules pull delivers here, not the whole trees (#707).
         // A set that cannot be resolved counts as given and unreadable, whole:
         // the build reads nothing under it and keeps what it indexed there.
-        const docFiles = await resolveDesiredDocs(localConfig.repo.localPath, roleContext?.inactiveDocsNamespaces ?? [])
-          .then(({ files }): readonly string[] | undefined => files, (cause: unknown) => {
+        const docFiles = await resolveDesiredDocs(localConfig)
+          .then(({ entries }): readonly string[] | undefined => entries.map((entry) => entry.source), (cause: unknown) => {
             unresolved.push({ path: docsRepoDir, reason: unresolvedReason(cause) });
 
             return undefined;
@@ -2747,7 +2747,7 @@ async function pullForScope(
       const docsHandler = getHandler('docs');
 
       try {
-        const desired = await resolveDesiredDocs(localConfig.repo.localPath, roleContext?.inactiveDocsNamespaces ?? []);
+        const desired = await resolveDesiredDocs(localConfig);
         const fileCount = desired.files.length;
         const destination = resolveDocsDestination(freshConfig, localConfig);
 
@@ -2762,7 +2762,7 @@ async function pullForScope(
         }
 
         if (fileCount === 0 && await docsHandler.countDocFiles(destination) === 0
-          && (await listStaleDocDirectories(desired.sourceDir, destination)).length === 0) {
+          && (await listStaleDocDirectories(desired, destination)).length === 0) {
           ledger.recorder?.succeeded('docs');
           continue;
         }
@@ -2772,7 +2772,9 @@ async function pullForScope(
           const members = await membersDocs(desired, destination, localConfig.repo.localPath);
 
           for (const file of members) {
-            log.info(`[${scopeLabel}] [dry-run] Would keep ${path.join(destination, file)}: ${notTeamaisReason(`docs/${file}`)}.`);
+            const source = desired.entries.find((entry) => entry.file === file)?.source;
+
+            log.info(`[${scopeLabel}] [dry-run] Would keep ${path.join(destination, file)}: ${notTeamaisReason(`docs/${source ?? file}`)}.`);
           }
 
           if (!await isTeamDocsDirectory(destination, localConfig.repo.localPath)) {

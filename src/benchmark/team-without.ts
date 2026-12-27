@@ -329,7 +329,7 @@ async function deliveryAt(at: LocalConfig, present: readonly string[]) {
 
   const [skills, rules, agents, claudemd, docs] = await Promise.all([
     resolveDesiredSkills(team, at, context), resolveDesiredRules(team, at, context), resolveDesiredAgents(team, at, context),
-    collectClaudemdFiles(at, context), resolveDesiredDocs(at.repo.localPath, context?.inactiveDocsNamespaces ?? []),
+    collectClaudemdFiles(at, context), resolveDesiredDocs(at),
   ]);
 
   const sources = (items: ReadonlyArray<{ relativePath: string }>): string[] => items.map((item) => item.relativePath).sort();
@@ -340,7 +340,7 @@ async function deliveryAt(at: LocalConfig, present: readonly string[]) {
     rules: sources(rules.items),
     agents: agents.kind === 'resolved' ? sources(agents.items) : describeDeliveryConflict(agents),
     claudemd: claudemd.contents,
-    docs: docs.files,
+    docs: docs.entries.map((entry) => ({ source: entry.source, file: entry.file })),
   });
 
   return { key, context, skills, rules, agents, claudemd, docs };
@@ -399,7 +399,12 @@ function claudemdReason({ listed, files, advice, withIt }: Unchanged): string | 
 function docsReason({ listed, advice, withIt }: Unchanged): string | undefined {
   const withheld = withIt.docs.withheld.find(({ dir }) => covers(listed, `docs/${dir}`));
 
-  return withheld && inactive(withheld.dir, advice);
+  if (withheld) return inactive(withheld.dir, advice);
+
+  const relative = listed.replace(/^docs\//, '');
+  const delivered = withIt.docs.entries.find((entry) => entry.file === relative && entry.source !== relative);
+
+  return delivered ? inPlace(`docs/${delivered.source}`, delivered.namespace, advice) : undefined;
 }
 
 /** Whether leaving out `listed` leaves out `source`, or a part of it. */

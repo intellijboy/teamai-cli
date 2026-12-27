@@ -126,8 +126,10 @@ teamai env exec -- <cmd>  # Run a CLI with this directory's team env and secrets
 Every other command, every flag, and the flags `--help` hides live in the
 generated reference below. Read it instead of guessing a flag.
 
-`teamai pull` mirrors the non-hidden docs you receive into `sharing.docs.localDir`,
-removing teamai's copies of documents the team removed; the user's own files there
+`teamai pull` mirrors the non-hidden docs you receive into `sharing.docs.localDir`
+with any declared docs namespace directory stripped (`docs/<ns>/<rel>` arrives as
+`<rel>`); shared and undeclared paths keep their relative path. It removes teamai's
+copies of documents the team removed or a namespace you left; your own files there
 stay, and an edited doc of a docs namespace you left is kept and named. Preview
 with `--dry-run`.
 
